@@ -117,10 +117,16 @@ class Property(models.Model):
 
     @property
     def main_image(self):
-        # Use the prefetch cache when available to avoid one query per property card.
+        # Listing/admin querysets prefetch only the first image to keep memory use bounded.
+        first_image = getattr(self, "_main_image_prefetch", None)
+        if first_image is not None:
+            return first_image[0].image if first_image else None
+
+        # Keep compatibility with callers that prefetch the complete related manager.
         prefetched = getattr(self, "_prefetched_objects_cache", {}).get("images")
         if prefetched is not None:
             return prefetched[0].image if prefetched else None
+
         first = self.images.first()
         return first.image if first else None
 

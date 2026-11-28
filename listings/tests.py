@@ -105,6 +105,40 @@ class PropertyListViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["page_obj"].number, 2)
         self.assertEqual(len(response.context["properties"]), 1)
+
+    def test_listing_prefetches_only_first_image_and_defers_long_text_fields(self):
+        prop = Property.objects.create(
+            title="ملک دارای چند تصویر",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            status=Property.STATUS_ACTIVE,
+        )
+        PropertyImage.objects.create(
+            property=prop,
+            image="properties/images/second.jpg",
+            order=2,
+        )
+        PropertyImage.objects.create(
+            property=prop,
+            image="properties/images/first.jpg",
+            order=1,
+        )
+
+        response = self.client.get(reverse("listings:list"))
+
+        self.assertEqual(response.status_code, 200)
+        listed_property = next(
+            item for item in response.context["properties"] if item.pk == prop.pk
+        )
+        self.assertEqual(len(listed_property._main_image_prefetch), 1)
+        self.assertEqual(
+            listed_property.main_image.name,
+            "properties/images/first.jpg",
+        )
+        self.assertIn("address", listed_property.get_deferred_fields())
+        self.assertIn("description", listed_property.get_deferred_fields())
+
     def test_property_prices_use_persian_digits_and_three_digit_grouping(self):
         Property.objects.create(
             title="ملک فروشی با قیمت نمونه",

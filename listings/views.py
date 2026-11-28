@@ -5,11 +5,11 @@ import re
 import unicodedata
 from urllib.parse import parse_qs, urlparse
 
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.shortcuts import render, get_object_or_404, redirect
 
 from .forms import OwnerAccountForm, TicketForm
-from .models import Property
+from .models import Property, PropertyImage
 
 
 _DIGIT_TRANSLATION = str.maketrans(
@@ -103,9 +103,20 @@ def _apply_range(queryset, field_name, minimum, maximum):
 
 
 def property_list(request):
-    queryset = Property.objects.filter(
-        status=Property.STATUS_ACTIVE
-    ).prefetch_related("images")
+    main_image_queryset = PropertyImage.objects.only(
+        "id", "property_id", "image", "order"
+    ).order_by("order", "id")[:1]
+    queryset = (
+        Property.objects.filter(status=Property.STATUS_ACTIVE)
+        .defer("address", "description")
+        .prefetch_related(
+            Prefetch(
+                "images",
+                queryset=main_image_queryset,
+                to_attr="_main_image_prefetch",
+            )
+        )
+    )
 
     # Every distinct word must match at least one searchable field. Normalized
     # variants make Persian/Arabic keyboards and punctuation less fragile.

@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.contrib import admin
+from django.db.models import Prefetch
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import User, Group
@@ -73,7 +74,16 @@ class PropertyAdmin(admin.ModelAdmin):
     )
 
     def get_queryset(self, request):
-        return super().get_queryset(request).prefetch_related('images')
+        first_image_queryset = PropertyImage.objects.only(
+            'id', 'property_id', 'image', 'order'
+        ).order_by('order', 'id')[:1]
+        return super().get_queryset(request).prefetch_related(
+            Prefetch(
+                'images',
+                queryset=first_image_queryset,
+                to_attr='_main_image_prefetch',
+            )
+        )
 
     @admin.display(description='تصویر')
     def property_thumbnail(self, obj):
