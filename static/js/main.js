@@ -90,12 +90,38 @@
             }
         }
 
+        function loadSlideMedia(slide) {
+            if (!slide) return;
+
+            // Load hidden media only when its slide is selected.
+            Array.prototype.forEach.call(slide.querySelectorAll("[data-src]"), function (element) {
+                element.setAttribute("src", element.getAttribute("data-src"));
+                element.removeAttribute("data-src");
+            });
+
+            var video = slide.querySelector("video");
+            if (video) {
+                var poster = video.getAttribute("data-poster");
+                if (poster) {
+                    video.setAttribute("poster", poster);
+                    video.removeAttribute("data-poster");
+                }
+                if (video.querySelector("source[src]") && video.networkState === HTMLMediaElement.NETWORK_EMPTY) {
+                    video.load();
+                }
+            }
+        }
+
+        // Ensure the first, initially visible slide is ready.
+        loadSlideMedia(slides[0]);
+
         function activateSlide(index, shouldScrollThumb) {
             if (!slides.length) return;
             var nextIndex = (index + slides.length) % slides.length;
             if (nextIndex === currentIndex && slides[currentIndex].classList.contains("active")) return;
 
             pauseSlideMedia(slides[currentIndex]);
+            loadSlideMedia(slides[nextIndex]);
             currentIndex = nextIndex;
             slides.forEach(function (slide, slideIndex) {
                 var active = slideIndex === currentIndex;

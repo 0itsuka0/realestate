@@ -123,22 +123,22 @@
                      aria-label="{{ forloop.counter }} از {{ media_items|length }}"
                      aria-hidden="{% if forloop.first %}false{% else %}true{% endif %}">
                     {% if m.type == 'image' %}
-                        <img src="{{ m.url }}" alt="{{ m.caption|default:property.title }}"
-                             decoding="async" draggable="false">
+                        <img {% if forloop.first %}src="{{ m.url }}"{% else %}data-src="{{ m.url }}"{% endif %}
+                             alt="{{ m.caption|default:property.title }}" decoding="async" draggable="false">
                     {% elif m.type == 'video' or m.is_direct_video %}
-                        <video controls playsinline preload="metadata"
-                               {% if m.poster %}poster="{{ m.poster }}"{% endif %}
+                        <video controls playsinline preload="none"
+                               {% if m.poster %}{% if forloop.first %}poster="{{ m.poster }}"{% else %}data-poster="{{ m.poster }}"{% endif %}{% endif %}
                                aria-label="{{ m.caption|default:'ویدئوی فایل ملکی' }}">
-                            <source src="{{ m.url }}">
+                            <source {% if forloop.first %}src="{{ m.url }}"{% else %}data-src="{{ m.url }}"{% endif %}>
                         </video>
                     {% elif m.embed_url %}
-                        <iframe src="{{ m.embed_url }}"
+                        <iframe {% if forloop.first %}src="{{ m.embed_url }}"{% else %}data-src="{{ m.embed_url }}"{% endif %}
                                 title="{{ m.caption|default:'ویدئوی فایل ملکی' }}"
                                 loading="lazy" allow="accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen"
                                 allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
                     {% else %}
                         <div class="video-link-wrap">
-                            {% if m.poster %}<img class="video-link-poster" src="{{ m.poster }}" alt="" loading="lazy">{% endif %}
+                            {% if m.poster %}<img class="video-link-poster" {% if forloop.first %}src="{{ m.poster }}"{% else %}data-src="{{ m.poster }}"{% endif %} alt="" loading="lazy">{% endif %}
                             <a href="{{ m.url }}" target="_blank" rel="noopener noreferrer" class="video-open">
                                 <span aria-hidden="true">↗</span><strong>بازکردن ویدئو</strong>
                                 <small>این رسانه در صفحه‌ای جداگانه باز می‌شود</small>
