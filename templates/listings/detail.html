@@ -106,12 +106,11 @@
 
     <div class="col-12 col-lg-7 order-1 order-lg-2">
         <section class="gallery" data-property-gallery aria-label="رسانه‌های فایل ملکی">
+            {% if media_items %}
             <div class="gallery-heading">
-                <div>
-                    <span class="gallery-eyebrow">گالری رسانه</span>
-                </div>
-                {% if media_items %}<span class="gallery-total">{{ media_items|length }} رسانه</span>{% endif %}
+                <span class="gallery-total">{{ media_items|length }} رسانه</span>
             </div>
+            {% endif %}
             {% if media_items %}
             <div class="gallery-stage" data-gallery-stage tabindex="0" role="region"
                  aria-label="گالری تصاویر و ویدئوها" aria-roledescription="carousel">

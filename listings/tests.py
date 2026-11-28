@@ -721,6 +721,7 @@ class PropertyMediaGalleryTests(TestCase):
         self.assertContains(response, 'controls playsinline preload="metadata"')
         self.assertContains(response, "بازدید ویدئویی")
         self.assertNotContains(response, '<h2 class="gallery-title">تصاویر و ویدئوها</h2>')
+        self.assertNotContains(response, "گالری رسانه")
         self.assertNotContains(response, "برای جابه‌جایی، از بندانگشتی‌ها یا دکمه‌های جهت‌نما استفاده کنید.")
         self.assertNotContains(response, "برای نمایش، انتخاب کنید")
 
