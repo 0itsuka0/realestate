@@ -255,7 +255,10 @@
             <article class="property-card property-card-horizontal">
                 <div class="property-cover-wrap">
                     {% if prop.main_image %}
-                    <img src="{{ prop.main_image.url }}" class="property-cover" alt="{{ prop.title }}" loading="lazy" decoding="async">
+                    <img src="{{ prop.main_image.url }}" class="property-cover" alt="{{ prop.title }}"
+                         loading="{% if forloop.counter <= 2 %}eager{% else %}lazy{% endif %}"
+                         {% if forloop.counter <= 2 %}fetchpriority="high"{% endif %}
+                         decoding="async">
                     {% else %}
                     <div class="property-cover property-cover-empty">بدون تصویر</div>
                     {% endif %}

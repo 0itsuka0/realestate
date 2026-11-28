@@ -107,6 +107,43 @@ class PropertyListViewTests(TestCase):
         self.assertEqual(response.context["page_obj"].number, 2)
         self.assertEqual(len(response.context["properties"]), 1)
 
+    def test_first_row_property_images_are_eager_and_later_images_are_lazy(self):
+        properties = []
+        for index in range(3):
+            prop = Property.objects.create(
+                title=f"تصویر اولویت {index}",
+                deal_type=Property.DEAL_SALE,
+                usage_type=Property.USAGE_RESIDENTIAL,
+                property_type=Property.PT_APARTMENT,
+                status=Property.STATUS_ACTIVE,
+            )
+            PropertyImage.objects.create(
+                property=prop,
+                image=f"properties/images/priority-{index}.jpg",
+                order=0,
+            )
+            properties.append(prop)
+
+        response = self.client.get(reverse("listings:list"))
+
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        first_image_position = html.index("/media/properties/images/priority-0.jpg")
+        second_image_position = html.index("/media/properties/images/priority-1.jpg")
+        third_image_position = html.index("/media/properties/images/priority-2.jpg")
+        self.assertIn(
+            'loading="eager" fetchpriority="high"',
+            html[first_image_position - 100:first_image_position + 100],
+        )
+        self.assertIn(
+            'loading="eager" fetchpriority="high"',
+            html[second_image_position - 100:second_image_position + 100],
+        )
+        self.assertIn(
+            'loading="lazy"',
+            html[third_image_position - 100:third_image_position + 100],
+        )
+
     def test_listing_prefetches_only_first_image_and_defers_long_text_fields(self):
         prop = Property.objects.create(
             title="ملک دارای چند تصویر",
@@ -754,7 +791,7 @@ class PropertyMediaGalleryTests(TestCase):
         self.assertContains(response, 'role="tablist"')
         self.assertContains(response, 'aria-roledescription="carousel"')
         self.assertContains(response, 'controls playsinline preload="none"')
-        self.assertContains(response, 'src="/media/properties/images/gallery-test.jpg"')
+        self.assertContains(response, 'src="/media/properties/images/gallery-test.jpg" fetchpriority="high"')
         self.assertContains(response, 'data-src="/media/properties/videos/tour-test.mp4"')
         self.assertContains(response, "بازدید ویدئویی")
         self.assertNotContains(response, '<h2 class="gallery-title">تصاویر و ویدئوها</h2>')

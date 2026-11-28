@@ -123,7 +123,7 @@
                      aria-label="{{ forloop.counter }} از {{ media_items|length }}"
                      aria-hidden="{% if forloop.first %}false{% else %}true{% endif %}">
                     {% if m.type == 'image' %}
-                        <img {% if forloop.first %}src="{{ m.url }}"{% else %}data-src="{{ m.url }}"{% endif %}
+                        <img {% if forloop.first %}src="{{ m.url }}" fetchpriority="high"{% else %}data-src="{{ m.url }}"{% endif %}
                              alt="{{ m.caption|default:property.title }}" decoding="async" draggable="false">
                     {% elif m.type == 'video' or m.is_direct_video %}
                         <video controls playsinline preload="none"
