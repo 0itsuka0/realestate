@@ -127,22 +127,16 @@ class PropertyListViewTests(TestCase):
         response = self.client.get(reverse("listings:list"))
 
         self.assertEqual(response.status_code, 200)
+        import re
+
         html = response.content.decode()
-        first_image_position = html.index("/media/properties/images/priority-0.jpg")
-        second_image_position = html.index("/media/properties/images/priority-1.jpg")
-        third_image_position = html.index("/media/properties/images/priority-2.jpg")
-        self.assertIn(
-            'loading="eager" fetchpriority="high"',
-            html[first_image_position - 100:first_image_position + 100],
-        )
-        self.assertIn(
-            'loading="eager" fetchpriority="high"',
-            html[second_image_position - 100:second_image_position + 100],
-        )
-        self.assertIn(
-            'loading="lazy"',
-            html[third_image_position - 100:third_image_position + 100],
-        )
+        image_tags = re.findall(r'<img\\b[^>]*class="property-cover"[^>]*>', html)
+        self.assertGreaterEqual(len(image_tags), 3)
+        for image_tag in image_tags[:2]:
+            self.assertIn('loading="eager"', image_tag)
+            self.assertIn('fetchpriority="high"', image_tag)
+        self.assertIn('loading="lazy"', image_tags[2])
+        self.assertNotIn("fetchpriority", image_tags[2])
 
     def test_listing_prefetches_only_first_image_and_defers_long_text_fields(self):
         prop = Property.objects.create(
