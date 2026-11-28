@@ -74,16 +74,20 @@ class PropertyAdmin(admin.ModelAdmin):
     )
 
     def get_queryset(self, request):
-        first_image_queryset = PropertyImage.objects.only(
-            'id', 'property_id', 'image', 'order'
-        ).order_by('order', 'id')[:1]
-        return super().get_queryset(request).prefetch_related(
-            Prefetch(
-                'images',
-                queryset=first_image_queryset,
-                to_attr='_main_image_prefetch',
+        queryset = super().get_queryset(request)
+        resolver_match = getattr(request, 'resolver_match', None)
+        if resolver_match and resolver_match.url_name == 'listings_property_changelist':
+            first_image_queryset = PropertyImage.objects.only(
+                'id', 'property_id', 'image', 'order'
+            ).order_by('order', 'id')[:1]
+            queryset = queryset.prefetch_related(
+                Prefetch(
+                    'images',
+                    queryset=first_image_queryset,
+                    to_attr='_main_image_prefetch',
+                )
             )
-        )
+        return queryset
 
     @admin.display(description='تصویر')
     def property_thumbnail(self, obj):

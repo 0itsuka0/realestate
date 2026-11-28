@@ -599,6 +599,27 @@ class AdminPresentationTests(TestCase):
         # The changelist must load the JS that colors its editable status field.
         self.assertContains(response, "listings/js/property_admin.js")
 
+    def test_property_change_form_does_not_prefetch_images_already_loaded_by_inline(self):
+        prop = Property.objects.create(
+            title="ملک فرم ویرایش",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+        )
+        PropertyImage.objects.create(
+            property=prop,
+            image="properties/images/edit-inline.jpg",
+            order=0,
+        )
+
+        response = self.client.get(
+            reverse("admin:listings_property_change", args=[prop.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        original = response.context["original"]
+        self.assertNotIn("images", original._prefetched_objects_cache)
+
     def test_changelist_filters_are_above_the_table_and_collapsed(self):
         response = self.client.get(reverse("admin:listings_property_changelist"))
         self.assertEqual(response.status_code, 200)
