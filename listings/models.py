@@ -104,6 +104,20 @@ class Property(models.Model):
         verbose_name = 'فایل ملکی'
         verbose_name_plural = 'فایل‌های ملکی'
         ordering = ['-created_at']
+        indexes = [
+            models.Index(
+                fields=['status', '-is_featured', '-created_at'],
+                name='prop_status_featured_idx',
+            ),
+            models.Index(
+                fields=['status', 'deal_type', 'price', '-created_at'],
+                name='prop_status_sale_price_idx',
+            ),
+            models.Index(
+                fields=['status', 'deal_type', 'deposit', 'rent', '-created_at'],
+                name='prop_status_rent_price_idx',
+            ),
+        ]
 
     def clean(self):
         from django.core.exceptions import ValidationError
@@ -150,6 +164,12 @@ class PropertyImage(models.Model):
         verbose_name = 'تصویر'
         verbose_name_plural = 'تصاویر'
         ordering = ['order', 'id']
+        indexes = [
+            models.Index(
+                fields=['property', 'order', 'id'],
+                name='propimage_property_order_idx',
+            ),
+        ]
 
     def __str__(self):
         return f"تصویر {self.id} برای {self.property.title}"
@@ -174,6 +194,12 @@ class PropertyVideo(models.Model):
         verbose_name = 'ویدیو'
         verbose_name_plural = 'ویدیوها'
         ordering = ['order', 'id']
+        indexes = [
+            models.Index(
+                fields=['property', 'order', 'id'],
+                name='propvideo_property_order_idx',
+            ),
+        ]
 
     def __str__(self):
         return self.title or f"ویدیو {self.id}"
