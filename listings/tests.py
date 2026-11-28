@@ -618,7 +618,10 @@ class AdminPresentationTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         original = response.context["original"]
-        self.assertNotIn("images", original._prefetched_objects_cache)
+        self.assertNotIn(
+            "images",
+            getattr(original, "_prefetched_objects_cache", {}),
+        )
 
     def test_changelist_filters_are_above_the_table_and_collapsed(self):
         response = self.client.get(reverse("admin:listings_property_changelist"))
