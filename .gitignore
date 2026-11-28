@@ -24,6 +24,9 @@ db.sqlite3-journal
 *.sqlite3.bak*
 local_settings.py
 
+# Persistent runtime data: SQLite database, uploads, and SQLite sidecar files
+/persistent/
+
 # Static & media
 /staticfiles/
 /media/

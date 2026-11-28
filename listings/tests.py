@@ -1,6 +1,13 @@
+from io import StringIO
+from pathlib import Path
+import sqlite3
+import tempfile
+
 from django.contrib.auth.models import Permission, User
 from django.core.exceptions import ValidationError
-from django.test import RequestFactory, TestCase
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import resolve, reverse
 
 from .context_processors import site_context
@@ -896,3 +903,157 @@ class SiteContextPerformanceTests(TestCase):
 
         self.assertTrue(any(item.label == "تلفن تست" for item in contact_items))
         self.assertTrue(any(link.platform == "telegram" for link in social_links))
+
+
+class PersistentDataMigrationCommandTests(TestCase):
+    @staticmethod
+    def create_sqlite_database(path, value):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        connection = sqlite3.connect(str(path))
+        try:
+            connection.execute("CREATE TABLE migration_probe (value TEXT NOT NULL)")
+            connection.execute("INSERT INTO migration_probe (value) VALUES (?)", [value])
+            connection.commit()
+        finally:
+            connection.close()
+
+    def test_copies_legacy_database_and_media_without_deleting_sources(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            legacy_database = root / "db.sqlite3"
+            legacy_media = root / "media"
+            target_database = root / "persistent" / "database" / "db.sqlite3"
+            target_media = root / "persistent" / "media"
+
+            self.create_sqlite_database(legacy_database, "legacy-record")
+            media_file = legacy_media / "properties" / "images" / "legacy.jpg"
+            media_file.parent.mkdir(parents=True)
+            media_file.write_bytes(b"legacy-image-content")
+
+            database_settings = {
+                "default": {
+                    "ENGINE": "django.db.backends.sqlite3",
+                    "NAME": target_database,
+                }
+            }
+            output = StringIO()
+            with override_settings(
+                BASE_DIR=root,
+                DATABASES=database_settings,
+                MEDIA_ROOT=target_media,
+            ):
+                call_command("migrate_persistent_data", stdout=output)
+
+            self.assertTrue(target_database.is_file())
+            self.assertTrue(legacy_database.is_file())
+            self.assertEqual(
+                (target_media / "properties" / "images" / "legacy.jpg").read_bytes(),
+                b"legacy-image-content",
+            )
+            self.assertEqual(media_file.read_bytes(), b"legacy-image-content")
+
+            copied_connection = sqlite3.connect(str(target_database))
+            try:
+                copied_value = copied_connection.execute(
+                    "SELECT value FROM migration_probe"
+                ).fetchone()[0]
+                integrity = copied_connection.execute("PRAGMA integrity_check").fetchone()[0]
+            finally:
+                copied_connection.close()
+
+            self.assertEqual(copied_value, "legacy-record")
+            self.assertEqual(integrity, "ok")
+            self.assertIn("Original database and media files were kept", output.getvalue())
+
+    def test_refuses_to_overwrite_an_existing_destination_database(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            legacy_database = root / "db.sqlite3"
+            target_database = root / "persistent" / "database" / "db.sqlite3"
+            self.create_sqlite_database(legacy_database, "legacy-record")
+            self.create_sqlite_database(target_database, "existing-record")
+
+            database_settings = {
+                "default": {
+                    "ENGINE": "django.db.backends.sqlite3",
+                    "NAME": target_database,
+                }
+            }
+            with override_settings(
+                BASE_DIR=root,
+                DATABASES=database_settings,
+                MEDIA_ROOT=root / "persistent" / "media",
+            ):
+                with self.assertRaisesMessage(CommandError, "Destination database already exists"):
+                    call_command("migrate_persistent_data", stdout=StringIO())
+
+            connection = sqlite3.connect(str(target_database))
+            try:
+                value = connection.execute(
+                    "SELECT value FROM migration_probe"
+                ).fetchone()[0]
+            finally:
+                connection.close()
+            self.assertEqual(value, "existing-record")
+            self.assertTrue(legacy_database.is_file())
+
+    def test_refuses_to_merge_into_a_nonempty_media_destination(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            legacy_media = root / "media"
+            target_media = root / "persistent" / "media"
+            legacy_file = legacy_media / "legacy.jpg"
+            legacy_file.parent.mkdir(parents=True)
+            legacy_file.write_bytes(b"legacy")
+            existing_file = target_media / "existing.jpg"
+            existing_file.parent.mkdir(parents=True)
+            existing_file.write_bytes(b"existing")
+
+            database_settings = {
+                "default": {
+                    "ENGINE": "django.db.backends.sqlite3",
+                    "NAME": root / "persistent" / "database" / "db.sqlite3",
+                }
+            }
+            with override_settings(
+                BASE_DIR=root,
+                DATABASES=database_settings,
+                MEDIA_ROOT=target_media,
+            ):
+                with self.assertRaisesMessage(CommandError, "Destination media directory is not empty"):
+                    call_command("migrate_persistent_data", stdout=StringIO())
+
+            self.assertEqual(existing_file.read_bytes(), b"existing")
+            self.assertEqual(legacy_file.read_bytes(), b"legacy")
+            self.assertFalse((target_media / "legacy.jpg").exists())
+
+    def test_dry_run_does_not_create_or_modify_destination_files(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            legacy_database = root / "db.sqlite3"
+            legacy_media_file = root / "media" / "legacy.jpg"
+            target_database = root / "persistent" / "database" / "db.sqlite3"
+            target_media = root / "persistent" / "media"
+            self.create_sqlite_database(legacy_database, "legacy-record")
+            legacy_media_file.parent.mkdir(parents=True)
+            legacy_media_file.write_bytes(b"legacy")
+
+            database_settings = {
+                "default": {
+                    "ENGINE": "django.db.backends.sqlite3",
+                    "NAME": target_database,
+                }
+            }
+            output = StringIO()
+            with override_settings(
+                BASE_DIR=root,
+                DATABASES=database_settings,
+                MEDIA_ROOT=target_media,
+            ):
+                call_command("migrate_persistent_data", dry_run=True, stdout=output)
+
+            self.assertFalse(target_database.exists())
+            self.assertFalse(target_media.exists())
+            self.assertTrue(legacy_database.exists())
+            self.assertTrue(legacy_media_file.exists())
+            self.assertIn("Dry run complete", output.getvalue())

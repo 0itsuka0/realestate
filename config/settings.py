@@ -81,10 +81,29 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
+# Store the SQLite database and uploaded files outside the deployable source tree.
+# On Chabokan, configure this directory as a Permanent Path. If the platform
+# mounts persistent storage elsewhere, set DJANGO_PERSISTENT_ROOT to that path.
+persistent_root_setting = os.environ.get("DJANGO_PERSISTENT_ROOT", "").strip()
+PERSISTENT_ROOT = (
+    Path(persistent_root_setting).expanduser()
+    if persistent_root_setting
+    else BASE_DIR / "persistent"
+)
+if not PERSISTENT_ROOT.is_absolute():
+    PERSISTENT_ROOT = BASE_DIR / PERSISTENT_ROOT
+PERSISTENT_ROOT = PERSISTENT_ROOT.resolve()
+
+DATABASE_DIR = PERSISTENT_ROOT / "database"
+DATABASE_DIR.mkdir(parents=True, exist_ok=True)
+
+MEDIA_ROOT = PERSISTENT_ROOT / "media"
+MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+        "NAME": DATABASE_DIR / "db.sqlite3",
     }
 }
 
@@ -107,7 +126,6 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "/media/"
-MEDIA_ROOT = BASE_DIR / "media"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
