@@ -1,8 +1,9 @@
 from django.contrib.auth.models import Permission, User
 from django.core.exceptions import ValidationError
-from django.test import TestCase
-from django.urls import reverse
+from django.test import RequestFactory, TestCase
+from django.urls import resolve, reverse
 
+from .context_processors import site_context
 from .forms import TicketForm
 from .models import ContactItem, Property, PropertyImage, PropertyVideo, SiteSettings, SocialLink, Ticket
 
@@ -789,3 +790,54 @@ class PublicAssetPerformanceTests(TestCase):
         self.assertContains(response, "data-dismiss-alert")
         self.assertContains(response, "js/main.js")
         self.assertNotContains(response, 'data-bs-dismiss="alert"')
+
+
+class SiteContextPerformanceTests(TestCase):
+    def test_admin_requests_skip_public_settings_queries(self):
+        request = RequestFactory().get("/admin/")
+
+        with self.assertNumQueries(0):
+            context = site_context(request)
+
+        self.assertEqual(context, {})
+
+    def test_non_contact_public_pages_only_read_site_settings(self):
+        SiteSettings.objects.create(site_name="املاک تست")
+        request = RequestFactory().get("/")
+
+        with self.assertNumQueries(1):
+            context = site_context(request)
+
+        self.assertEqual(context["site_settings"].site_name, "املاک تست")
+        self.assertEqual(context["contact_items"], ())
+        self.assertEqual(context["social_links"], ())
+
+    def test_contact_records_are_loaded_only_for_the_contact_route(self):
+        SiteSettings.objects.create(site_name="املاک تست")
+        contact_page = ContactPage.objects.create()
+        ContactItem.objects.create(
+            contact_page=contact_page,
+            item_type="phone",
+            label="تلفن",
+            value="۰۲۱۱۲۳۴۵۶۷۸",
+        )
+        SocialLink.objects.create(
+            contact_page=contact_page,
+            platform="telegram",
+            url="https://t.me/example",
+        )
+        request = RequestFactory().get("/contact/")
+        request.resolver_match = resolve("/contact/")
+
+        # The processor reads only the site settings row. Contact querysets
+        # remain lazy until the contact template actually iterates them.
+        with self.assertNumQueries(1):
+            context = site_context(request)
+
+        with self.assertNumQueries(1):
+            contact_items = list(context["contact_items"])
+        with self.assertNumQueries(1):
+            social_links = list(context["social_links"])
+
+        self.assertEqual(len(contact_items), 1)
+        self.assertEqual(len(social_links), 1)
