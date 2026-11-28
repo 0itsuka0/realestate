@@ -778,3 +778,14 @@ class PropertyMediaGalleryTests(TestCase):
         self.assertContains(response, 'href="https://youtube.com.evil.example/watch?v=abc123xyz90"')
         self.assertContains(response, "بازکردن ویدئو")
         self.assertEqual(response.content.decode().count("<iframe"), 1)
+
+
+class PublicAssetPerformanceTests(TestCase):
+    def test_public_layout_does_not_load_unused_bootstrap_javascript(self):
+        response = self.client.get(reverse("listings:list"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "bootstrap.bundle.min.js")
+        self.assertContains(response, "data-dismiss-alert")
+        self.assertContains(response, "js/main.js")
+        self.assertNotContains(response, 'data-bs-dismiss="alert"')

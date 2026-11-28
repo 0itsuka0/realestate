@@ -44,6 +44,20 @@
         });
     }
 
+    // Public pages use Bootstrap's CSS only; this small handler replaces
+    // the only Bootstrap JavaScript behavior used by the site (alert dismissal).
+    document.addEventListener("click", function (event) {
+        var dismissButton = event.target.closest("[data-dismiss-alert]");
+        if (!dismissButton) return;
+        var alertBox = dismissButton.closest(".alert");
+        if (!alertBox) return;
+
+        alertBox.classList.remove("show");
+        window.setTimeout(function () {
+            if (alertBox.parentNode) alertBox.remove();
+        }, 180);
+    });
+
     // --- گالری رسانهٔ صفحهٔ جزئیات ---
     var gallery = document.querySelector("[data-property-gallery]");
     if (gallery) {
