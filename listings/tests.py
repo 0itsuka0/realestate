@@ -5,7 +5,7 @@ from django.urls import resolve, reverse
 
 from .context_processors import site_context
 from .forms import TicketForm
-from .models import ContactItem, Property, PropertyImage, PropertyVideo, SiteSettings, SocialLink, Ticket
+from .models import ContactItem, ContactPage, Property, PropertyImage, PropertyVideo, SiteSettings, SocialLink, Ticket
 
 
 class PropertyModelTests(TestCase):
