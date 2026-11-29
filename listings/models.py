@@ -47,9 +47,9 @@ class Property(models.Model):
 
     # ماتریس مجاز: هر ترکیب deal_type + usage_type چه نوع ملکی می‌پذیرد
     PT_MATRIX = {
-        (DEAL_RENT, USAGE_RESIDENTIAL): [PT_APARTMENT, PT_HOUSE_VILLA],
-        (DEAL_SALE, USAGE_RESIDENTIAL): [PT_APARTMENT, PT_HOUSE_VILLA, PT_LAND_OLD],
-        (DEAL_RENT, USAGE_COMMERCIAL): [PT_OFFICE, PT_SHOP, PT_INDUSTRIAL],
+        (DEAL_RENT, USAGE_RESIDENTIAL): ["apartment", "house_villa"],
+        (DEAL_SALE, USAGE_RESIDENTIAL): ["apartment", "house_villa", "land_old"],
+        (DEAL_RENT, USAGE_COMMERCIAL): ["office", "shop", "industrial"],
         (DEAL_SALE, USAGE_COMMERCIAL): [PT_OFFICE, PT_SHOP, PT_INDUSTRIAL],
     }
 
