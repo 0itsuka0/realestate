@@ -25,7 +25,7 @@ def validate_image_file(value):
     if not value:
         return
 
-    IMAGE_FILE_EXTENSION_VALIDATOR(value.name)
+    IMAGE_FILE_EXTENSION_VALIDATOR(value)
     file_object = getattr(value, "file", value)
     if not hasattr(file_object, "read"):
         return
@@ -83,7 +83,7 @@ def validate_video_file(value):
     if not value:
         return
 
-    VIDEO_FILE_EXTENSION_VALIDATOR(value.name)
+    VIDEO_FILE_EXTENSION_VALIDATOR(value)
     extension = Path(value.name).suffix.lower()
     header = _read_header(value)
 
