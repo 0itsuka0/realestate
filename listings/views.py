@@ -4,7 +4,6 @@ from django.core.exceptions import PermissionDenied
 import re
 from urllib.parse import parse_qs, urlparse
 
-from django.db.models import Prefetch
 from django.shortcuts import render, get_object_or_404, redirect
 
 from .admin_site import admin_site

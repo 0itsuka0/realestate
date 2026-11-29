@@ -16,7 +16,7 @@
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 cp .env.example .env
 \`\`\`
 
@@ -112,6 +112,19 @@ python manage.py test
 python manage.py makemigrations --check --dry-run
 \`\`\`
 
+## ابزارهای کنترل کیفیت
+
+ابزارهای توسعه در `requirements-dev.txt` نگهداری می‌شوند و وارد وابستگی‌های Runtime نمی‌شوند:
+
+```bash
+pip install -r requirements-dev.txt
+ruff check .
+coverage run --branch manage.py test
+coverage report --show-missing
+pip-audit -r requirements-dev.txt
+```
+
+CI علاوه بر تست‌ها، تنظیمات امنیتی Production را با `check --deploy` بررسی می‌کند. این بررسی با مقادیر HTTPS/HSTS مخصوص CI انجام می‌شود؛ فعال‌کردن همین مقادیر در سرور واقعی باید پس از تأیید تنظیمات Reverse Proxy انجام شود.
 ### محافظت فرم تماس
 
 فرم تماس علاوه بر CSRF و honeypot، ارسال‌های معتبر را به‌صورت پیش‌فرض به ۵ درخواست از هر IP در ۱۵ دقیقه محدود می‌کند. این محدودیت از Cache داخلی Django استفاده می‌کند و به Redis یا سرویس جداگانه نیاز ندارد. در حالت چند worker یا چند نمونهٔ برنامه، Cache محلی بین پردازش‌ها مشترک نیست؛ در آن وضعیت باید یک Cache مشترک معرفی شود. آدرس IP از \`REMOTE_ADDR\` گرفته می‌شود و هدرهای Forwarded به‌صورت پیش‌فرض قابل اعتماد فرض نمی‌شوند.

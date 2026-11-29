@@ -38,7 +38,9 @@ def validate_image_file(value):
     try:
         with Image.open(file_object) as image:
             actual_format = image.format
-    except (UnidentifiedImageError, OSError, ValueError) as exc:
+            # Verify the complete image stream, not only its readable header.
+            image.verify()
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError) as exc:
         raise ValidationError("محتوای فایل، تصویر معتبر نیست.") from exc
     finally:
         if position is not None:

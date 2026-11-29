@@ -174,6 +174,10 @@ class Property(models.Model):
                 ),
                 name='prop_type_combination_ck',
             ),
+            models.CheckConstraint(
+                condition=Q(status__in=['active', 'suspended', 'sold', 'cancelled']),
+                name='prop_status_valid_ck',
+            ),
         ]
 
     def clean(self):
@@ -406,6 +410,18 @@ class ContactItem(models.Model):
         verbose_name = 'اطلاعات تماس'
         verbose_name_plural = 'اطلاعات تماس'
         ordering = ['order', 'id']
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(item_type__in=[
+                    'phone', 'mobile', 'email', 'address', 'fax', 'hours',
+                    'website', 'map', 'building', 'support', 'message',
+                    'whatsapp', 'telegram', 'instagram', 'calendar', 'user',
+                    'info', 'briefcase', 'store', 'link', 'clock', 'mail',
+                    'phone-alt', 'location', 'headset', 'video', 'globe', 'custom',
+                ]),
+                name='contact_item_type_valid_ck',
+            ),
+        ]
 
     def __str__(self):
         return f"{self.label}: {self.value}"
@@ -446,6 +462,16 @@ class SocialLink(models.Model):
         verbose_name = 'شبکهٔ اجتماعی'
         verbose_name_plural = 'شبکه‌های اجتماعی'
         ordering = ['order', 'id']
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(platform__in=[
+                    'instagram', 'telegram', 'whatsapp', 'x', 'linkedin',
+                    'youtube', 'aparat', 'facebook', 'eitaa', 'soroush',
+                    'bale', 'rubika', 'shad',
+                ]),
+                name='social_link_platform_valid_ck',
+            ),
+        ]
 
     def __str__(self):
         return f"{self.get_platform_display()} — {self.url}"
@@ -478,6 +504,12 @@ class Ticket(models.Model):
         verbose_name = 'تیکت'
         verbose_name_plural = 'تیکت‌ها'
         ordering = ['-created_at']
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(status__in=['new', 'read', 'replied', 'closed']),
+                name='ticket_status_valid_ck',
+            ),
+        ]
 
     def __str__(self):
         return f"تیکت #{self.pk} — {self.subject}"

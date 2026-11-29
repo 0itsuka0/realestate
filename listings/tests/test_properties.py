@@ -57,6 +57,27 @@ class PropertyDatabaseConstraintTests(TestCase):
             with transaction.atomic():
                 PropertyVideo.objects.create(property=prop)
 
+    def test_database_rejects_unsupported_choice_values(self):
+        invalid_creators = (
+            lambda: Property.objects.create(**self.property_values, status="archived"),
+            lambda: ContactItem.objects.create(
+                label="پیوند نامعتبر", value="نمونه", item_type="iframe"
+            ),
+            lambda: SocialLink.objects.create(
+                platform="unknown", url="https://example.com"
+            ),
+            lambda: Ticket.objects.create(
+                name="آزمون", phone="09120000000", subject="آزمون",
+                message="آزمون", status="pending"
+            ),
+        )
+
+        for create_record in invalid_creators:
+            with self.subTest(create_record=create_record):
+                with self.assertRaises(IntegrityError):
+                    with transaction.atomic():
+                        create_record()
+
 class PropertyModelTests(TestCase):
     def test_valid_residential_sale_combination(self):
         prop = Property(
@@ -684,6 +705,18 @@ class MediaValidationTests(TestCase):
             link="tel:+982112345678",
         )
         safe.full_clean()
+
+    def test_image_field_rejects_truncated_image_stream(self):
+        output = BytesIO()
+        Image.new("RGB", (3, 3), (40, 90, 20)).save(output, format="PNG")
+        truncated_content = output.getvalue()[:-12]
+        upload = SimpleUploadedFile(
+            "truncated.png", truncated_content, content_type="image/png"
+        )
+        image = PropertyImage(property=self.property, image=upload)
+
+        with self.assertRaises(ValidationError):
+            image.full_clean()
 
 class MediaFileCleanupTests(TestCase):
     @classmethod
