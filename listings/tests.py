@@ -1168,11 +1168,17 @@ class MediaValidationTests(TestCase):
     def test_image_field_accepts_a_real_supported_image(self):
         image = PropertyImage(
             property=self.property,
-            image=self.make_image_upload("supported.webp"),
+            image=self.make_image_upload("supported.jpg"),
         )
-        # Pillow validates the bytes; extension validation ensures the
-        # advertised file type is one of the supported formats.
         image.full_clean()
+
+    def test_image_field_rejects_extension_that_does_not_match_real_format(self):
+        image = PropertyImage(
+            property=self.property,
+            image=self.make_image_upload("mismatched.webp"),
+        )
+        with self.assertRaises(ValidationError):
+            image.full_clean()
 
     def test_video_upload_requires_supported_container_signature(self):
         video = PropertyVideo(

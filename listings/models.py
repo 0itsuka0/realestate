@@ -3,7 +3,7 @@ from django.core.validators import MinValueValidator
 from django.db import models
 
 from .validators import (
-    IMAGE_FILE_EXTENSION_VALIDATOR,
+    validate_image_file,
     validate_contact_link,
     validate_http_url,
     validate_video_file,
@@ -170,7 +170,7 @@ class PropertyImage(models.Model):
     property = models.ForeignKey(
         Property, related_name='images', on_delete=models.CASCADE, verbose_name='فایل ملکی'
     )
-    image = models.ImageField(upload_to='properties/images/', validators=[IMAGE_FILE_EXTENSION_VALIDATOR], verbose_name='تصویر')
+    image = models.ImageField(upload_to='properties/images/', validators=[validate_image_file], verbose_name='تصویر')
     caption = models.CharField(max_length=200, blank=True, verbose_name='عنوان تصویر')
     order = models.PositiveSmallIntegerField(default=0, verbose_name='ترتیب')
 

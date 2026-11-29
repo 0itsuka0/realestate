@@ -3,12 +3,53 @@ from urllib.parse import urlsplit
 
 from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator
+from PIL import Image, UnidentifiedImageError
 
 
 IMAGE_FILE_EXTENSION_VALIDATOR = FileExtensionValidator(
     allowed_extensions=("jpg", "jpeg", "png", "webp", "gif"),
     message="فرمت تصویر باید یکی از JPG، PNG، WEBP یا GIF باشد.",
 )
+
+_IMAGE_FORMATS_BY_EXTENSION = {
+    ".jpg": {"JPEG"},
+    ".jpeg": {"JPEG"},
+    ".png": {"PNG"},
+    ".webp": {"WEBP"},
+    ".gif": {"GIF"},
+}
+
+
+def validate_image_file(value):
+    """Validate the real image format as well as its filename extension."""
+    if not value:
+        return
+
+    IMAGE_FILE_EXTENSION_VALIDATOR(value.name)
+    file_object = getattr(value, "file", value)
+    if not hasattr(file_object, "read"):
+        return
+
+    try:
+        position = file_object.tell()
+    except (AttributeError, OSError):
+        position = None
+
+    try:
+        with Image.open(file_object) as image:
+            actual_format = image.format
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise ValidationError("محتوای فایل، تصویر معتبر نیست.") from exc
+    finally:
+        if position is not None:
+            try:
+                file_object.seek(position)
+            except (AttributeError, OSError):
+                pass
+
+    extension = Path(value.name).suffix.lower()
+    if actual_format not in _IMAGE_FORMATS_BY_EXTENSION[extension]:
+        raise ValidationError("پسوند فایل با فرمت واقعی تصویر مطابقت ندارد.")
 
 VIDEO_FILE_EXTENSION_VALIDATOR = FileExtensionValidator(
     allowed_extensions=("mp4", "m4v", "mov", "webm", "ogv", "avi"),
