@@ -1,15 +1,20 @@
 from django.contrib import admin, messages
+from django.http import Http404, HttpResponse, HttpResponsePermanentRedirect
 from django.core.exceptions import PermissionDenied
-from django.core.paginator import Paginator
+from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 import re
 import unicodedata
 from urllib.parse import parse_qs, urlparse
 
 from django.db.models import Prefetch, Q
 from django.shortcuts import render, get_object_or_404, redirect
+from django.urls import reverse
+from django.utils.html import strip_tags
+from django.utils.safestring import mark_safe
+import json
 
 from .forms import OwnerAccountForm, TicketForm
-from .models import Property, PropertyImage
+from .models import Property, PropertyImage, SiteSettings
 
 
 _DIGIT_TRANSLATION = str.maketrans(
@@ -33,6 +38,57 @@ def _to_int(value):
         return None
     return number if number >= 0 else None
 
+
+
+def _json_ld(data):
+    """Serialize JSON-LD safely for embedding in an HTML script element."""
+    serialized = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    serialized = (
+        serialized.replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+    )
+    return mark_safe(serialized)
+
+
+def robots_txt(request):
+    """Expose crawler guidance and the canonical sitemap location."""
+    sitemap_url = request.build_absolute_uri(reverse("sitemap"))
+    content = (
+        "User-agent: *\n"
+        "Allow: /\n"
+        "Disallow: /admin/\n\n"
+        f"Sitemap: {sitemap_url}\n"
+    )
+    return HttpResponse(content, content_type="text/plain; charset=utf-8")
+
+
+def _property_meta_description(prop):
+    """Return an accurate description based only on facts stored for the property."""
+    if prop.meta_description and prop.meta_description.strip():
+        return " ".join(prop.meta_description.split())[:320]
+
+    description = " ".join(strip_tags(prop.description or "").split())
+    if description:
+        return description[:320]
+
+    parts = [prop.get_deal_type_display(), prop.get_property_type_display()]
+    if prop.area:
+        parts.append(f"{prop.area} متر مربع")
+    if prop.bedrooms:
+        parts.append(f"{prop.bedrooms} خوابه")
+    location = "، ".join(part for part in (prop.province, prop.city, prop.neighborhood) if part)
+    if location:
+        parts.append(location)
+    if prop.deal_type == Property.DEAL_SALE and prop.price:
+        parts.append(f"قیمت {prop.price:,} تومان")
+    elif prop.deal_type == Property.DEAL_RENT:
+        if prop.deposit:
+            parts.append(f"ودیعه {prop.deposit:,} تومان")
+        if prop.rent:
+            parts.append(f"اجاره {prop.rent:,} تومان")
+    parts.append("مشاهده تصاویر و مشخصات ملک")
+    return "، ".join(parts)[:320]
 
 
 _SEARCH_TEXT_TRANSLATION = str.maketrans({
@@ -233,7 +289,23 @@ def property_list(request):
     ]
 
     paginator = Paginator(queryset, 12)
-    page_obj = paginator.get_page(request.GET.get("page"))
+    try:
+        page_obj = paginator.page(request.GET.get("page") or 1)
+    except (PageNotAnInteger, EmptyPage, ValueError):
+        raise Http404("صفحهٔ درخواستی وجود ندارد.")
+
+    # Arbitrary filter combinations are useful to visitors but should not create
+    # an unbounded set of indexable search-result URLs. Pagination without
+    # filters remains crawlable and receives a self-referencing canonical URL.
+    has_filters = any(key != "page" for key in request.GET.keys())
+    robots_noindex = has_filters
+    canonical_path = request.path
+    if not has_filters and page_obj.number > 1:
+        canonical_url = request.build_absolute_uri(
+            f"{canonical_path}?page={page_obj.number}"
+        )
+    else:
+        canonical_url = request.build_absolute_uri(canonical_path)
 
     context = {
         "properties": page_obj.object_list,
@@ -244,6 +316,8 @@ def property_list(request):
         "filters": request.GET,
         "count": paginator.count,
         "sort": sort,
+        "robots_noindex": robots_noindex,
+        "canonical_url": canonical_url,
     }
     return render(request, "listings/list.html", context)
 
@@ -290,12 +364,19 @@ def _is_direct_video_url(video_url):
     )
 
 
-def property_detail(request, pk):
+def property_detail(request, pk, slug=None):
     # لینک مستقیم همه وضعیت‌ها را برای مشاهده آرشیو می‌پذیرد.
     prop = get_object_or_404(
         Property.objects.prefetch_related("images", "videos"),
         pk=pk,
     )
+
+    canonical_path = reverse(
+        "listings:detail_slug",
+        kwargs={"pk": prop.pk, "slug": prop.slug},
+    )
+    if slug != prop.slug:
+        return HttpResponsePermanentRedirect(request.build_absolute_uri(canonical_path))
 
     media_items = []
     for img in prop.images.all():
@@ -329,12 +410,40 @@ def property_detail(request, pk):
                 }
             )
 
+    canonical_url = request.build_absolute_uri(canonical_path)
+    site_name = SiteSettings.objects.only("site_name").filter(pk=1).values_list("site_name", flat=True).first()
+    breadcrumb_data = {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {
+                "@type": "ListItem",
+                "position": 1,
+                "name": site_name or "صفحهٔ اصلی",
+                "item": request.build_absolute_uri(reverse("listings:list")),
+            },
+            {
+                "@type": "ListItem",
+                "position": 2,
+                "name": prop.title,
+                "item": canonical_url,
+            },
+        ],
+    }
+
+    main_image = prop.main_image
+    og_image_url = request.build_absolute_uri(main_image.url) if main_image else ""
     return render(
         request,
         "listings/detail.html",
         {
             "property": prop,
             "media_items": media_items,
+            "canonical_url": canonical_url,
+            "meta_description": _property_meta_description(prop),
+            "robots_noindex": prop.status != Property.STATUS_ACTIVE,
+            "og_image_url": og_image_url,
+            "property_json_ld": _json_ld(breadcrumb_data),
         },
     )
 
