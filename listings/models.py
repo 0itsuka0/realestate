@@ -1,3 +1,4 @@
+import builtins
 import logging
 from io import BytesIO
 from pathlib import Path
@@ -248,7 +249,7 @@ class PropertyImage(models.Model):
             self.optimized_image.storage.delete(previous_optimized_name)
         return True
 
-    @property
+    @builtins.property
     def display_image(self):
         return self.optimized_image if self.optimized_image else self.image
 
