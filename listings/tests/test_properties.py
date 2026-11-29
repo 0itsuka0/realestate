@@ -460,8 +460,8 @@ class PropertyDetailNumberTests(TestCase):
             status=Property.STATUS_ACTIVE,
         )
 
-        sale_response = self.client.get(reverse("listings:detail", args=[sale.pk]))
-        rent_response = self.client.get(reverse("listings:detail", args=[rent.pk]))
+        sale_response = self.client.get(reverse("listings:detail_slug", args=[sale.pk, sale.slug]))
+        rent_response = self.client.get(reverse("listings:detail_slug", args=[rent.pk, rent.slug]))
 
         self.assertEqual(sale_response.status_code, 200)
         self.assertEqual(rent_response.status_code, 200)
@@ -496,7 +496,7 @@ class PropertyMediaGalleryTests(TestCase):
             poster="properties/video_posters/tour-poster.jpg",
             title="بازدید ویدئویی",
         )
-        response = self.client.get(reverse("listings:detail", args=[self.property.pk]))
+        response = self.client.get(reverse("listings:detail_slug", args=[self.property.pk, self.property.slug]))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "data-property-gallery")
         self.assertContains(response, "data-gallery-prev")
@@ -524,7 +524,7 @@ class PropertyMediaGalleryTests(TestCase):
             video_url="https://youtube.com.evil.example/watch?v=abc123xyz90",
             title="پیوند خارجی",
         )
-        response = self.client.get(reverse("listings:detail", args=[self.property.pk]))
+        response = self.client.get(reverse("listings:detail_slug", args=[self.property.pk, self.property.slug]))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'src="https://www.youtube-nocookie.com/embed/abc123xyz90?enablejsapi=1"')
         self.assertContains(response, 'href="https://youtube.com.evil.example/watch?v=abc123xyz90"')
@@ -572,7 +572,7 @@ class PropertyPublicationDateTests(TestCase):
         )
 
         with patch("listings.utils.dates.timezone.localdate", return_value=date(2025, 3, 25)):
-            response = self.client.get(reverse("listings:detail", args=[prop.pk]))
+            response = self.client.get(reverse("listings:detail_slug", args=[prop.pk, prop.slug]))
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "ثبت شده در ۴ روز پیش")
