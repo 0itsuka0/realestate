@@ -1,4 +1,5 @@
 from django.db import models
+from django.utils.text import slugify
 
 
 # ---------- فایل ملکی ----------
@@ -57,6 +58,9 @@ class Property(models.Model):
 
     # --- فیلدهای ضروری ---
     title = models.CharField(max_length=200, verbose_name='عنوان')
+    slug = models.SlugField(max_length=220, blank=True, allow_unicode=True, verbose_name='شناسهٔ نشانی')
+    seo_title = models.CharField(max_length=255, blank=True, verbose_name='عنوان SEO')
+    meta_description = models.CharField(max_length=320, blank=True, verbose_name='توضیحات متا')
     deal_type = models.CharField(max_length=20, choices=DEAL_CHOICES, default=DEAL_SALE, verbose_name='نوع معامله')
     usage_type = models.CharField(max_length=20, choices=USAGE_CHOICES, default=USAGE_RESIDENTIAL, verbose_name='کاربری')
     property_type = models.CharField(max_length=20, choices=PT_CHOICES, verbose_name='نوع ملک')
@@ -118,6 +122,12 @@ class Property(models.Model):
                 name='prop_status_rent_price_idx',
             ),
         ]
+
+    def save(self, *args, **kwargs):
+        # Keep the public URL stable once created; only generate a slug when absent.
+        if not self.slug:
+            self.slug = slugify(self.title, allow_unicode=True) or 'property'
+        super().save(*args, **kwargs)
 
     def clean(self):
         from django.core.exceptions import ValidationError
