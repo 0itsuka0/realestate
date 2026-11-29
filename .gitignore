@@ -8,8 +8,10 @@ __pycache__/
 venv/
 env/
 
-# Secrets
+# Secrets and environment files
 .env
+.env.*
+!.env.example
 *.key
 *.pem
 
@@ -17,7 +19,13 @@ env/
 *.log
 db.sqlite3
 db.sqlite3-journal
+*.sqlite3
+*.sqlite3-*
+*.sqlite3.bak*
 local_settings.py
+
+# Persistent runtime data: SQLite database, uploads, and SQLite sidecar files
+/persistent/
 
 # Static & media
 /staticfiles/
