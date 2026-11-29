@@ -20,7 +20,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="property",
             name="slug",
-            field=models.SlugField(blank=True, max_length=220, verbose_name="شناسهٔ نشانی"),
+            field=models.SlugField(allow_unicode=True, blank=True, max_length=220, verbose_name="شناسهٔ نشانی"),
         ),
         migrations.AddField(
             model_name="property",
