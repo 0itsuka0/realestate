@@ -20,11 +20,12 @@ from .models import (
     Property, PropertyImage, PropertyVideo,
     SiteSettings, ContactItem, SocialLink, Ticket, ContactPage,
 )
+from .admin_site import admin_site
 from .utils.dates import format_jalali_date
 
 # ---------- حذف کامل گروه‌ها ----------
 try:
-    admin.site.unregister(Group)
+    admin_site.unregister(Group)
 except admin.sites.NotRegistered:
     pass
 
@@ -47,7 +48,7 @@ class PropertyVideoInline(admin.TabularInline):
     fields = ('video_file', 'video_url', 'poster', 'title', 'order')
 
 
-@admin.register(Property)
+@admin.register(Property, site=admin_site)
 class PropertyAdmin(admin.ModelAdmin):
     list_display = (
         'property_thumbnail', 'title', 'deal_type', 'usage_type', 'property_type', 'city',
@@ -124,7 +125,7 @@ class PropertyAdmin(admin.ModelAdmin):
 
 
 # ---------- تنظیمات سایت ----------
-@admin.register(SiteSettings)
+@admin.register(SiteSettings, site=admin_site)
 class SiteSettingsAdmin(admin.ModelAdmin):
     fieldsets = (
         ('برندینگ', {'fields': ('site_name', 'site_description', 'logo')}),
@@ -157,7 +158,7 @@ class SocialLinkInline(admin.TabularInline):
     fields = ('platform', 'url', 'order', 'is_active')
 
 
-@admin.register(ContactPage)
+@admin.register(ContactPage, site=admin_site)
 class ContactPageAdmin(AdminCSSMixin, admin.ModelAdmin):
     inlines = [ContactItemInline, SocialLinkInline]
     readonly_fields = ('updated_at',)
@@ -175,7 +176,7 @@ class ContactPageAdmin(AdminCSSMixin, admin.ModelAdmin):
 
 
 # ---------- تیکت‌ها ----------
-@admin.register(Ticket)
+@admin.register(Ticket, site=admin_site)
 class TicketAdmin(AdminCSSMixin, admin.ModelAdmin):
 
     list_display = ('view_button', 'subject', 'name', 'phone', 'status_badge', 'created_at')
@@ -209,7 +210,7 @@ class TicketAdmin(AdminCSSMixin, admin.ModelAdmin):
 
 
 # ---------- لاگ‌های سیستم ----------
-@admin.register(LogEntry)
+@admin.register(LogEntry, site=admin_site)
 class LogEntryAdmin(AdminCSSMixin, admin.ModelAdmin):
     list_display = ('action_time', 'user', 'content_type', 'object_repr', 'action_flag_display', 'short_message')
     list_filter = ('action_flag', 'content_type', 'action_time')
@@ -266,7 +267,7 @@ class LogEntryAdmin(AdminCSSMixin, admin.ModelAdmin):
 
 
 # ---------- جلسات ----------
-@admin.register(Session)
+@admin.register(Session, site=admin_site)
 class SessionAdmin(admin.ModelAdmin):
     list_display = ('session_key', 'expire_date', 'is_expired')
     date_hierarchy = 'expire_date'
@@ -364,93 +365,7 @@ class UserAdmin(BaseUserAdmin):
 
 
 try:
-    admin.site.unregister(User)
+    admin_site.unregister(User)
 except admin.sites.NotRegistered:
     pass
-admin.site.register(User, UserAdmin)
-
-
-# ---------- منوی بخش‌بندی‌شده بر اساس مجوز واقعی ----------
-_original_get_app_list = admin.site.get_app_list
-
-_ADMIN_MENU_GROUPS = (
-    ("مدیریت مدیران", ("User",)),
-    ("فایل‌های ملکی", ("Property",)),
-    ("اطلاعات تماس و شبکه‌های اجتماعی", ("ContactPage",)),
-    ("تیکت‌ها", ("Ticket",)),
-    ("تنظیمات سایت", ("SiteSettings",)),
-    ("لاگ‌های سیستم", ("LogEntry",)),
-    ("مدیریت نشست‌ها", ("Session",)),
-)
-
-_ADMIN_MODEL_LABELS = {
-    "User": "مدیران",
-    "Property": "فایل‌های ملکی",
-    "ContactPage": "اطلاعات تماس",
-    "Ticket": "تیکت‌ها",
-    "SiteSettings": "تنظیمات سایت",
-    "LogEntry": "لاگ‌های سیستم",
-    "Session": "نشست‌ها",
-}
-
-
-def _custom_get_app_list(request, app_label=None):
-    # Django first filters each model using its real model permissions.
-    # We only reorganize the visible models; this does not grant access.
-    app_list = _original_get_app_list(request, app_label)
-    visible_models = {
-        model["object_name"]: model
-        for app in app_list
-        for model in app["models"]
-    }
-
-    grouped_names = set()
-    custom_app_list = []
-
-    for index, (section_name, object_names) in enumerate(_ADMIN_MENU_GROUPS):
-        models = []
-        for object_name in object_names:
-            model = visible_models.get(object_name)
-            if model is not None:
-                model_copy = dict(model)
-                model_copy["name"] = _ADMIN_MODEL_LABELS.get(
-                    object_name, model_copy["name"]
-                )
-                models.append(model_copy)
-                grouped_names.add(object_name)
-
-        if models:
-            custom_app_list.append({
-                "name": section_name,
-                "app_label": f"admin_section_{index}",
-                "app_url": "",
-                "has_module_perms": True,
-                "models": models,
-            })
-
-    # Keep any future registered models visible rather than silently hiding them.
-    for app in app_list:
-        extras = [
-            dict(model)
-            for model in app["models"]
-            if model["object_name"] not in grouped_names
-        ]
-        if extras:
-            custom_app_list.append({
-                "name": app["name"],
-                "app_label": app["app_label"],
-                "app_url": app["app_url"],
-                "has_module_perms": app["has_module_perms"],
-                "models": extras,
-            })
-
-    return custom_app_list
-
-
-admin.site.get_app_list = _custom_get_app_list
-
-
-# ---------- برندینگ پنل ----------
-admin.site.site_header = 'پنل مدیریت املاک'
-admin.site.site_title = 'مدیریت املاک'
-admin.site.index_title = 'به پنل مدیریت خوش آمدید'
+admin_site.register(User, UserAdmin)

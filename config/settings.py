@@ -145,6 +145,35 @@ if not isinstance(default_storage_options, dict):
         "DJANGO_DEFAULT_STORAGE_OPTIONS must be a JSON object."
     )
 
+try:
+    cache_options = json.loads(os.environ.get("DJANGO_CACHE_OPTIONS", "{}"))
+except json.JSONDecodeError as exc:
+    raise ImproperlyConfigured("DJANGO_CACHE_OPTIONS must contain valid JSON.") from exc
+
+if not isinstance(cache_options, dict):
+    raise ImproperlyConfigured("DJANGO_CACHE_OPTIONS must be a JSON object.")
+
+CACHES = {
+    "default": {
+        "BACKEND": os.environ.get(
+            "DJANGO_CACHE_BACKEND",
+            "django.core.cache.backends.locmem.LocMemCache",
+        ),
+        "LOCATION": os.environ.get("DJANGO_CACHE_LOCATION", "realestate-local-cache"),
+        "OPTIONS": cache_options,
+    }
+}
+
+CONTACT_SUBMISSION_LIMIT = int(os.environ.get("DJANGO_CONTACT_SUBMISSION_LIMIT", "5"))
+CONTACT_SUBMISSION_WINDOW_SECONDS = int(
+    os.environ.get("DJANGO_CONTACT_SUBMISSION_WINDOW_SECONDS", "900")
+)
+if CONTACT_SUBMISSION_LIMIT < 1 or CONTACT_SUBMISSION_WINDOW_SECONDS < 1:
+    raise ImproperlyConfigured(
+        "Contact submission rate-limit settings must be positive integers."
+    )
+
+
 STORAGES = {
     "default": {
         "BACKEND": os.environ.get(

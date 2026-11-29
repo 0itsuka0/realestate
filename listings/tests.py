@@ -6,6 +6,7 @@ import tempfile
 
 from django.conf import settings
 from django.contrib.auth.models import Permission, User
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -331,6 +332,12 @@ class AdvancedPropertySearchTests(TestCase):
 
 
 class TicketFormTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def tearDown(self):
+        cache.clear()
+
     def test_valid_ticket_is_saved(self):
         response = self.client.post(
             reverse("listings:contact"),
@@ -344,6 +351,27 @@ class TicketFormTests(TestCase):
             },
         )
         self.assertRedirects(response, reverse("listings:contact"))
+        self.assertEqual(Ticket.objects.count(), 1)
+
+    def test_valid_ticket_submissions_are_rate_limited_per_client(self):
+        payload = {
+            "name": "کاربر آزمایشی",
+            "phone": "09120000000",
+            "email": "test@example.com",
+            "subject": "درخواست اطلاعات",
+            "message": "لطفاً با من تماس بگیرید.",
+            "website": "",
+        }
+        with override_settings(
+            CONTACT_SUBMISSION_LIMIT=1,
+            CONTACT_SUBMISSION_WINDOW_SECONDS=300,
+        ):
+            first_response = self.client.post(reverse("listings:contact"), payload)
+            second_response = self.client.post(reverse("listings:contact"), payload)
+
+        self.assertRedirects(first_response, reverse("listings:contact"))
+        self.assertEqual(second_response.status_code, 429)
+        self.assertEqual(second_response["Retry-After"], "300")
         self.assertEqual(Ticket.objects.count(), 1)
 
     def test_invalid_email_is_rejected(self):
