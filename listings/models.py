@@ -1,4 +1,13 @@
+from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from django.db import models
+
+from .validators import (
+    IMAGE_FILE_EXTENSION_VALIDATOR,
+    validate_contact_link,
+    validate_http_url,
+    validate_video_file,
+)
 
 
 # ---------- فایل ملکی ----------
@@ -82,12 +91,12 @@ class Property(models.Model):
     has_balcony = models.BooleanField(default=False, verbose_name='بالکن')
 
     # --- قیمت: فروش ---
-    price = models.BigIntegerField(null=True, blank=True, verbose_name='قیمت کل (تومان)')
-    price_per_meter = models.BigIntegerField(null=True, blank=True, verbose_name='قیمت هر متر (تومان)')
+    price = models.BigIntegerField(null=True, blank=True, validators=[MinValueValidator(0)], verbose_name='قیمت کل (تومان)')
+    price_per_meter = models.BigIntegerField(null=True, blank=True, validators=[MinValueValidator(0)], verbose_name='قیمت هر متر (تومان)')
 
     # --- قیمت: اجاره ---
-    deposit = models.BigIntegerField(null=True, blank=True, verbose_name='ودیعه (تومان)')
-    rent = models.BigIntegerField(null=True, blank=True, verbose_name='اجاره ماهانه (تومان)')
+    deposit = models.BigIntegerField(null=True, blank=True, validators=[MinValueValidator(0)], verbose_name='ودیعه (تومان)')
+    rent = models.BigIntegerField(null=True, blank=True, validators=[MinValueValidator(0)], verbose_name='اجاره ماهانه (تومان)')
     is_convertible = models.BooleanField(default=True, verbose_name='ودیعه و اجاره قابل تبدیل')
 
     # --- تماس و توضیحات ---
@@ -120,12 +129,17 @@ class Property(models.Model):
         ]
 
     def clean(self):
-        from django.core.exceptions import ValidationError
         errors = {}
         if self.deal_type and self.usage_type and self.property_type:
             allowed = self.PT_MATRIX.get((self.deal_type, self.usage_type), [])
             if self.property_type not in allowed:
                 errors['property_type'] = 'این نوع ملک با کاربری و نوع معاملهٔ انتخاب‌شده سازگار نیست.'
+
+        for field_name in ('price', 'price_per_meter', 'deposit', 'rent'):
+            value = getattr(self, field_name)
+            if value is not None and value < 0:
+                errors[field_name] = 'این مقدار نمی‌تواند منفی باشد.'
+
         if errors:
             raise ValidationError(errors)
 
@@ -156,7 +170,7 @@ class PropertyImage(models.Model):
     property = models.ForeignKey(
         Property, related_name='images', on_delete=models.CASCADE, verbose_name='فایل ملکی'
     )
-    image = models.ImageField(upload_to='properties/images/', verbose_name='تصویر')
+    image = models.ImageField(upload_to='properties/images/', validators=[IMAGE_FILE_EXTENSION_VALIDATOR], verbose_name='تصویر')
     caption = models.CharField(max_length=200, blank=True, verbose_name='عنوان تصویر')
     order = models.PositiveSmallIntegerField(default=0, verbose_name='ترتیب')
 
@@ -180,11 +194,13 @@ class PropertyVideo(models.Model):
         Property, related_name='videos', on_delete=models.CASCADE, verbose_name='فایل ملکی'
     )
     video_file = models.FileField(
-        upload_to='properties/videos/', blank=True, null=True, verbose_name='فایل ویدیو'
+        upload_to='properties/videos/', blank=True, null=True,
+        validators=[validate_video_file], verbose_name='فایل ویدیو'
     )
-    video_url = models.URLField(blank=True, verbose_name='لینک ویدیو (اختیاری)')
+    video_url = models.URLField(blank=True, validators=[validate_http_url], verbose_name='لینک ویدیو (اختیاری)')
     poster = models.ImageField(
         upload_to='properties/video_posters/', blank=True, null=True,
+        validators=[IMAGE_FILE_EXTENSION_VALIDATOR],
         verbose_name='تصویر بندانگشتی', help_text='اگر خالی باشد، آیکون ویدیو نمایش داده می‌شود.'
     )
     title = models.CharField(max_length=200, blank=True, verbose_name='عنوان ویدیو')
@@ -201,6 +217,17 @@ class PropertyVideo(models.Model):
             ),
         ]
 
+    def clean(self):
+        super().clean()
+        if self.video_file and self.video_url:
+            raise ValidationError({
+                'video_url': 'برای هر ویدئو فقط یکی از فایل ویدئویی یا پیوند خارجی را وارد کنید.'
+            })
+        if not self.video_file and not self.video_url:
+            raise ValidationError({
+                'video_file': 'یک فایل ویدئویی یا پیوند خارجی وارد کنید.'
+            })
+
     def __str__(self):
         return self.title or f"ویدیو {self.id}"
 
@@ -209,9 +236,10 @@ class PropertyVideo(models.Model):
 class SiteSettings(models.Model):
     site_name = models.CharField(max_length=100, default='املاک نمونه', verbose_name='نام بنگاه')
     site_description = models.CharField(max_length=200, blank=True, verbose_name='توضیح کوتاه')
-    logo = models.ImageField(upload_to='site/', blank=True, null=True, verbose_name='لوگو')
+    logo = models.ImageField(upload_to='site/', blank=True, null=True, validators=[IMAGE_FILE_EXTENSION_VALIDATOR], verbose_name='لوگو')
     banner_image = models.ImageField(
-        upload_to='site/banners/', blank=True, null=True, verbose_name='تصویر بنر'
+        upload_to='site/banners/', blank=True, null=True,
+        validators=[IMAGE_FILE_EXTENSION_VALIDATOR], verbose_name='تصویر بنر'
     )
     banner_title = models.CharField(max_length=200, blank=True, verbose_name='عنوان بنر')
     banner_subtitle = models.CharField(max_length=300, blank=True, verbose_name='زیرعنوان بنر')
@@ -306,7 +334,7 @@ class ContactItem(models.Model):
     item_type = models.CharField(max_length=20, choices=TYPE_CHOICES, default=TYPE_CUSTOM, verbose_name='آیکن')
     label = models.CharField(max_length=100, verbose_name='عنوان نمایشی')
     value = models.CharField(max_length=300, verbose_name='مقدار')
-    link = models.CharField(max_length=300, blank=True, verbose_name='لینک')
+    link = models.CharField(max_length=300, blank=True, validators=[validate_contact_link], verbose_name='لینک')
     order = models.PositiveIntegerField(default=0, verbose_name='ترتیب')
     is_active = models.BooleanField(default=True, verbose_name='فعال')
 
@@ -346,7 +374,7 @@ class SocialLink(models.Model):
     ]
     ICONS = {value: value for value, _label in PLATFORM_CHOICES}
     platform = models.CharField(max_length=20, choices=PLATFORM_CHOICES, verbose_name='پلتفرم')
-    url = models.URLField(verbose_name='لینک')
+    url = models.URLField(validators=[validate_http_url], verbose_name='لینک')
     order = models.PositiveIntegerField(default=0, verbose_name='ترتیب')
     is_active = models.BooleanField(default=True, verbose_name='فعال')
 

@@ -1,16 +1,20 @@
 from datetime import date, datetime, timezone as datetime_timezone
-from io import StringIO
+from io import BytesIO, StringIO
 from pathlib import Path
 import sqlite3
 import tempfile
 
+from django.conf import settings
 from django.contrib.auth.models import Permission, User
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 from django.urls import resolve, reverse
 from unittest.mock import patch
+
+from PIL import Image
 
 from .context_processors import site_context
 from .forms import TicketForm
@@ -1133,3 +1137,172 @@ class PropertyPublicationDateTests(TestCase):
         self.assertContains(response, "آخرین ویرایش")
         self.assertContains(response, "۰۱ فروردین ۱۴۰۴")
         self.assertContains(response, "۰۲ فروردین ۱۴۰۴")
+
+
+class MediaValidationTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.property = Property.objects.create(
+            title="ملک برای آزمون رسانه",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+        )
+
+    @staticmethod
+    def make_image_upload(name="valid.jpg"):
+        output = BytesIO()
+        Image.new("RGB", (3, 3), (20, 80, 120)).save(output, format="JPEG")
+        return SimpleUploadedFile(name, output.getvalue(), content_type="image/jpeg")
+
+    def test_image_field_rejects_non_image_content_even_with_image_extension(self):
+        upload = SimpleUploadedFile(
+            "not-an-image.jpg",
+            b"%PDF-1.7 this is not an image",
+            content_type="image/jpeg",
+        )
+        image = PropertyImage(property=self.property, image=upload)
+        with self.assertRaises(ValidationError):
+            image.full_clean()
+
+    def test_image_field_accepts_a_real_supported_image(self):
+        image = PropertyImage(
+            property=self.property,
+            image=self.make_image_upload("supported.webp"),
+        )
+        # Pillow validates the bytes; extension validation ensures the
+        # advertised file type is one of the supported formats.
+        image.full_clean()
+
+    def test_video_upload_requires_supported_container_signature(self):
+        video = PropertyVideo(
+            property=self.property,
+            video_file=SimpleUploadedFile(
+                "movie.mp4",
+                b"\x00\x00\x00\x18ftypisom000000000000",
+                content_type="video/mp4",
+            ),
+        )
+        video.full_clean()
+
+        invalid_video = PropertyVideo(
+            property=self.property,
+            video_file=SimpleUploadedFile(
+                "fake.mp4",
+                b"%PDF-1.7 this is not a video",
+                content_type="video/mp4",
+            ),
+        )
+        with self.assertRaises(ValidationError):
+            invalid_video.full_clean()
+
+    def test_video_record_requires_exactly_one_source(self):
+        empty_video = PropertyVideo(property=self.property)
+        with self.assertRaises(ValidationError):
+            empty_video.full_clean()
+
+        both_sources = PropertyVideo(
+            property=self.property,
+            video_file=SimpleUploadedFile(
+                "movie.mp4", b"\x00\x00\x00\x18ftypisom00000000"
+            ),
+            video_url="https://example.com/movie.mp4",
+        )
+        with self.assertRaises(ValidationError):
+            both_sources.full_clean()
+
+    def test_contact_links_reject_script_schemes_and_allow_tel_links(self):
+        unsafe = ContactItem(
+            label="لینک ناامن",
+            value="نمونه",
+            link="javascript:alert(1)",
+        )
+        with self.assertRaises(ValidationError):
+            unsafe.full_clean()
+
+        safe = ContactItem(
+            label="تلفن",
+            value="۰۲۱۱۲۳۴۵۶۷۸",
+            link="tel:+982112345678",
+        )
+        safe.full_clean()
+
+
+class MediaFileCleanupTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.property = Property.objects.create(
+            title="ملک برای پاک‌سازی رسانه",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+        )
+
+    @staticmethod
+    def make_image_upload(name):
+        output = BytesIO()
+        Image.new("RGB", (3, 3), (90, 40, 20)).save(output, format="JPEG")
+        return SimpleUploadedFile(name, output.getvalue(), content_type="image/jpeg")
+
+    def test_deleting_media_record_removes_file_after_commit(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                image = PropertyImage.objects.create(
+                    property=self.property,
+                    image=self.make_image_upload("remove-me.jpg"),
+                )
+                image_path = Path(media_root) / image.image.name
+                self.assertTrue(image_path.is_file())
+
+                with self.captureOnCommitCallbacks(execute=True):
+                    image.delete()
+
+                self.assertFalse(image_path.exists())
+
+    def test_shared_file_is_deleted_only_after_last_reference_is_removed(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                first = PropertyImage.objects.create(
+                    property=self.property,
+                    image=self.make_image_upload("shared.jpg"),
+                )
+                second = PropertyImage.objects.create(
+                    property=self.property,
+                    image=first.image.name,
+                )
+                shared_path = Path(media_root) / first.image.name
+                self.assertTrue(shared_path.is_file())
+
+                with self.captureOnCommitCallbacks(execute=True):
+                    first.delete()
+                self.assertTrue(shared_path.is_file())
+
+                with self.captureOnCommitCallbacks(execute=True):
+                    second.delete()
+                self.assertFalse(shared_path.exists())
+
+    def test_replacing_an_image_removes_old_file_but_keeps_new_file(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                image = PropertyImage.objects.create(
+                    property=self.property,
+                    image=self.make_image_upload("old.jpg"),
+                )
+                old_path = Path(media_root) / image.image.name
+
+                image.image = self.make_image_upload("new.jpg")
+                with self.captureOnCommitCallbacks(execute=True):
+                    image.save()
+
+                new_path = Path(media_root) / image.image.name
+                self.assertFalse(old_path.exists())
+                self.assertTrue(new_path.is_file())

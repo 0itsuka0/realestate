@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 
@@ -47,7 +48,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django.contrib.humanize",
-    "listings",
+    "listings.apps.ListingsConfig",
 ]
 
 MIDDLEWARE = [
@@ -126,6 +127,39 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "/media/"
+
+# File storage is configurable without changing model fields. The default is
+# local FileSystemStorage; an S3-compatible backend can be selected later by
+# setting DJANGO_DEFAULT_STORAGE_BACKEND and its JSON OPTIONS.
+try:
+    default_storage_options = json.loads(
+        os.environ.get("DJANGO_DEFAULT_STORAGE_OPTIONS", "{}")
+    )
+except json.JSONDecodeError as exc:
+    raise ImproperlyConfigured(
+        "DJANGO_DEFAULT_STORAGE_OPTIONS must contain valid JSON."
+    ) from exc
+
+if not isinstance(default_storage_options, dict):
+    raise ImproperlyConfigured(
+        "DJANGO_DEFAULT_STORAGE_OPTIONS must be a JSON object."
+    )
+
+STORAGES = {
+    "default": {
+        "BACKEND": os.environ.get(
+            "DJANGO_DEFAULT_STORAGE_BACKEND",
+            "django.core.files.storage.FileSystemStorage",
+        ),
+        "OPTIONS": default_storage_options,
+    },
+    "staticfiles": {
+        "BACKEND": os.environ.get(
+            "DJANGO_STATICFILES_STORAGE_BACKEND",
+            "django.contrib.staticfiles.storage.StaticFilesStorage",
+        ),
+    },
+}
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
