@@ -1,6 +1,6 @@
 {% extends "listings/base.html" %}
 {% load humanize number_filters %}
-{% block title %}فهرست فایل‌ها — {{ site_settings.site_name }}{% endblock %}
+{% block title %}خرید، فروش و اجارهٔ املاک — {{ site_settings.site_name }}{% endblock %}
 
 {% block content %}
 
@@ -251,7 +251,7 @@
 <div class="property-grid">
     {% for prop in properties %}
     <div class="property-grid-item">
-        <a href="{% url 'listings:detail' prop.pk %}" class="text-decoration-none text-reset d-block h-100">
+        <a href="{% url 'listings:detail_slug' prop.pk prop.slug %}" class="text-decoration-none text-reset d-block h-100">
             <article class="property-card property-card-horizontal">
                 <div class="property-cover-wrap">
                     {% if prop.main_image %}
