@@ -20,6 +20,7 @@ from .models import (
     Property, PropertyImage, PropertyVideo,
     SiteSettings, ContactItem, SocialLink, Ticket, ContactPage,
 )
+from .utils.dates import format_jalali_date
 
 # ---------- حذف کامل گروه‌ها ----------
 try:
@@ -50,13 +51,12 @@ class PropertyVideoInline(admin.TabularInline):
 class PropertyAdmin(admin.ModelAdmin):
     list_display = (
         'property_thumbnail', 'title', 'deal_type', 'usage_type', 'property_type', 'city',
-        'status', 'is_featured', 'created_at', 'updated_at',
+        'status', 'is_featured', 'created_at_jalali', 'updated_at_jalali',
     )
     list_display_links = ('title',)
     list_filter = ('status', 'deal_type', 'usage_type', 'property_type', 'province', 'city', 'is_featured')
     search_fields = ('title', 'city', 'neighborhood', 'address', 'description')
     list_editable = ('status',)
-    date_hierarchy = 'created_at'
     inlines = [PropertyImageInline, PropertyVideoInline]
 
     fieldsets = (
@@ -88,6 +88,14 @@ class PropertyAdmin(admin.ModelAdmin):
                 )
             )
         return queryset
+
+    @admin.display(description='تاریخ ثبت', ordering='created_at')
+    def created_at_jalali(self, obj):
+        return format_jalali_date(obj.created_at)
+
+    @admin.display(description='آخرین ویرایش', ordering='updated_at')
+    def updated_at_jalali(self, obj):
+        return format_jalali_date(obj.updated_at)
 
     @admin.display(description='تصویر')
     def property_thumbnail(self, obj):

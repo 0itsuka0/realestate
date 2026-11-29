@@ -1,3 +1,4 @@
+from datetime import date, datetime, timezone as datetime_timezone
 from io import StringIO
 from pathlib import Path
 import sqlite3
@@ -7,12 +8,14 @@ from django.contrib.auth.models import Permission, User
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.test import RequestFactory, TestCase, override_settings
+from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 from django.urls import resolve, reverse
+from unittest.mock import patch
 
 from .context_processors import site_context
 from .forms import TicketForm
 from .models import ContactItem, ContactPage, Property, PropertyImage, PropertyVideo, SiteSettings, SocialLink, Ticket
+from .utils.dates import days_since, format_jalali_date
 
 
 class PropertyModelTests(TestCase):
@@ -1057,3 +1060,76 @@ class PersistentDataMigrationCommandTests(TestCase):
             self.assertTrue(legacy_database.exists())
             self.assertTrue(legacy_media_file.exists())
             self.assertIn("Dry run complete", output.getvalue())
+
+
+class JalaliDateUtilityTests(SimpleTestCase):
+    def test_formats_gregorian_date_as_jalali_with_persian_digits(self):
+        self.assertEqual(
+            format_jalali_date(date(2025, 3, 21)),
+            "۰۱ فروردین ۱۴۰۴",
+        )
+
+    def test_converts_aware_datetime_to_active_timezone_before_formatting(self):
+        # 20:30 UTC is already 00:00 on the next calendar day in Tehran.
+        value = datetime(2025, 3, 20, 20, 30, tzinfo=datetime_timezone.utc)
+        self.assertEqual(
+            format_jalali_date(value),
+            "۰۱ فروردین ۱۴۰۴",
+        )
+
+    def test_days_since_uses_local_calendar_days_not_elapsed_24_hour_periods(self):
+        value = datetime(2025, 3, 20, 20, 30, tzinfo=datetime_timezone.utc)
+        self.assertEqual(days_since(value, today=date(2025, 3, 22)), 1)
+
+    def test_future_date_never_produces_negative_age(self):
+        self.assertEqual(days_since(date(2025, 3, 23), today=date(2025, 3, 22)), 0)
+
+
+class PropertyPublicationDateTests(TestCase):
+    def create_property(self, **extra_fields):
+        return Property.objects.create(
+            title="ملک با تاریخ ثبت",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            city="تهران",
+            address="خیابان نمونه، پلاک ۱۰",
+            **extra_fields,
+        )
+
+    def test_detail_displays_days_since_creation_after_title_and_address(self):
+        prop = self.create_property()
+        Property.objects.filter(pk=prop.pk).update(
+            created_at=datetime(2025, 3, 21, 12, 0, tzinfo=datetime_timezone.utc)
+        )
+
+        with patch("listings.utils.dates.timezone.localdate", return_value=date(2025, 3, 25)):
+            response = self.client.get(reverse("listings:detail", args=[prop.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "ثبت شده در ۴ روز پیش")
+        html = response.content.decode()
+        self.assertLess(html.index("detail-title"), html.index("detail-location"))
+        self.assertLess(html.index("detail-location"), html.index("detail-created-at"))
+        self.assertLess(html.index("detail-created-at"), html.index("detail-categories"))
+
+    def test_property_admin_list_displays_jalali_creation_and_update_dates(self):
+        owner = User.objects.create_superuser(
+            username="jalaliadmin",
+            email="jalaliadmin@example.com",
+            password="Jalali-Admin-Password-2026!",
+        )
+        prop = self.create_property()
+        Property.objects.filter(pk=prop.pk).update(
+            created_at=datetime(2025, 3, 21, 12, 0, tzinfo=datetime_timezone.utc),
+            updated_at=datetime(2025, 3, 22, 12, 0, tzinfo=datetime_timezone.utc),
+        )
+        self.client.force_login(owner)
+
+        response = self.client.get(reverse("admin:listings_property_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "تاریخ ثبت")
+        self.assertContains(response, "آخرین ویرایش")
+        self.assertContains(response, "۰۱ فروردین ۱۴۰۴")
+        self.assertContains(response, "۰۲ فروردین ۱۴۰۴")

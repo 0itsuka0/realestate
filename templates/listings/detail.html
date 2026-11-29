@@ -1,5 +1,5 @@
 {% extends "listings/base.html" %}
-{% load number_filters %}
+{% load number_filters jalali_dates %}
 {% block title %}{{ property.title }} — {{ site_settings.site_name }}{% endblock %}
 
 {% block content %}
@@ -29,6 +29,9 @@
                 {% if property.neighborhood %} — {{ property.neighborhood }}{% endif %}
                 {% if property.address %}<br><small>{{ property.address }}</small>{% endif %}
             </div>
+            <p class="detail-created-at text-muted small mb-2">
+                ثبت شده در {{ property.created_at|days_since|persian_intcomma }} روز پیش
+            </p>
 
             <div class="detail-categories">
                 <span class="tag">{{ property.get_deal_type_display }}</span>
