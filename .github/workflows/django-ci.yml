@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       DJANGO_DEBUG: "True"
-      DJANGO_SECRET_KEY: "ci-only-not-a-production-secret"
+      DJANGO_SECRET_KEY: "CI-only-test-secret-do-not-use-in-production-94af3290cc1e4b99"
       DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"
     steps:
       - uses: actions/checkout@v4
