@@ -83,7 +83,7 @@ class PropertyAdmin(admin.ModelAdmin):
         resolver_match = getattr(request, 'resolver_match', None)
         if resolver_match and resolver_match.url_name == 'listings_property_changelist':
             first_image_queryset = PropertyImage.objects.only(
-                'id', 'property_id', 'image', 'order'
+                'id', 'property_id', 'image', 'optimized_image', 'order'
             ).order_by('order', 'id')[:1]
             queryset = queryset.prefetch_related(
                 Prefetch(
