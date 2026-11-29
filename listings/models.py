@@ -58,7 +58,7 @@ class Property(models.Model):
 
     # --- فیلدهای ضروری ---
     title = models.CharField(max_length=200, verbose_name='عنوان')
-    slug = models.SlugField(max_length=220, blank=True, verbose_name='شناسهٔ نشانی')
+    slug = models.SlugField(max_length=220, blank=True, allow_unicode=True, verbose_name='شناسهٔ نشانی')
     seo_title = models.CharField(max_length=255, blank=True, verbose_name='عنوان SEO')
     meta_description = models.CharField(max_length=320, blank=True, verbose_name='توضیحات متا')
     deal_type = models.CharField(max_length=20, choices=DEAL_CHOICES, default=DEAL_SALE, verbose_name='نوع معامله')
