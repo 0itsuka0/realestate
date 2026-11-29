@@ -102,7 +102,8 @@ class PropertyAdmin(admin.ModelAdmin):
         image = obj.main_image
         if not image:
             return format_html(
-                '<span class="property-admin-thumbnail-placeholder" aria-label="بدون تصویر">—</span>'
+                '<span class="property-admin-thumbnail-placeholder" aria-label="بدون تصویر">{}</span>',
+                '—',
             )
         return format_html(
             '<img class="property-admin-thumbnail" src="{}" alt="تصویر ملک" loading="lazy">',
