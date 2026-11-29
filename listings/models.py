@@ -200,7 +200,7 @@ class PropertyVideo(models.Model):
     video_url = models.URLField(blank=True, validators=[validate_http_url], verbose_name='لینک ویدیو (اختیاری)')
     poster = models.ImageField(
         upload_to='properties/video_posters/', blank=True, null=True,
-        validators=[IMAGE_FILE_EXTENSION_VALIDATOR],
+        validators=[validate_image_file],
         verbose_name='تصویر بندانگشتی', help_text='اگر خالی باشد، آیکون ویدیو نمایش داده می‌شود.'
     )
     title = models.CharField(max_length=200, blank=True, verbose_name='عنوان ویدیو')
@@ -236,10 +236,10 @@ class PropertyVideo(models.Model):
 class SiteSettings(models.Model):
     site_name = models.CharField(max_length=100, default='املاک نمونه', verbose_name='نام بنگاه')
     site_description = models.CharField(max_length=200, blank=True, verbose_name='توضیح کوتاه')
-    logo = models.ImageField(upload_to='site/', blank=True, null=True, validators=[IMAGE_FILE_EXTENSION_VALIDATOR], verbose_name='لوگو')
+    logo = models.ImageField(upload_to='site/', blank=True, null=True, validators=[validate_image_file], verbose_name='لوگو')
     banner_image = models.ImageField(
         upload_to='site/banners/', blank=True, null=True,
-        validators=[IMAGE_FILE_EXTENSION_VALIDATOR], verbose_name='تصویر بنر'
+        validators=[validate_image_file], verbose_name='تصویر بنر'
     )
     banner_title = models.CharField(max_length=200, blank=True, verbose_name='عنوان بنر')
     banner_subtitle = models.CharField(max_length=300, blank=True, verbose_name='زیرعنوان بنر')
