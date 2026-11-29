@@ -49,6 +49,8 @@ def site_context(request):
     logo_url = ""
     if settings_obj.logo:
         logo_url = request.build_absolute_uri(settings_obj.logo.url)
+    elif settings_obj.banner_image:
+        logo_url = request.build_absolute_uri(settings_obj.banner_image.url)
 
     graph = [
         {
