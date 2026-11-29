@@ -14,7 +14,7 @@ from django.utils.safestring import mark_safe
 import json
 
 from .forms import OwnerAccountForm, TicketForm
-from .models import Property, PropertyImage, SiteSettings
+from .models import Property, PropertyImage
 
 
 _DIGIT_TRANSLATION = str.maketrans(
@@ -411,7 +411,7 @@ def property_detail(request, pk, slug=None):
             )
 
     canonical_url = request.build_absolute_uri(canonical_path)
-    site_name = SiteSettings.objects.only("site_name").filter(pk=1).values_list("site_name", flat=True).first()
+    site_name = "صفحهٔ اصلی"
     breadcrumb_data = {
         "@context": "https://schema.org",
         "@type": "BreadcrumbList",
