@@ -154,22 +154,22 @@ class Property(models.Model):
                     Q(
                         deal_type='rent',
                         usage_type='residential',
-                        property_type__in=[PT_APARTMENT, PT_HOUSE_VILLA],
+                        property_type__in=['apartment', 'house_villa'],
                     )
                     | Q(
                         deal_type='sale',
                         usage_type='residential',
-                        property_type__in=[PT_APARTMENT, PT_HOUSE_VILLA, PT_LAND_OLD],
+                        property_type__in=['apartment', 'house_villa', 'land_old'],
                     )
                     | Q(
                         deal_type='rent',
                         usage_type='commercial',
-                        property_type__in=[PT_OFFICE, PT_SHOP, PT_INDUSTRIAL],
+                        property_type__in=['office', 'shop', 'industrial'],
                     )
                     | Q(
                         deal_type='sale',
                         usage_type='commercial',
-                        property_type__in=[PT_OFFICE, PT_SHOP, PT_INDUSTRIAL],
+                        property_type__in=['office', 'shop', 'industrial'],
                     )
                 ),
                 name='prop_type_combination_ck',
