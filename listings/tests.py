@@ -739,8 +739,8 @@ class PropertyDetailNumberTests(TestCase):
             status=Property.STATUS_ACTIVE,
         )
 
-        sale_response = self.client.get(reverse("listings:detail", args=[sale.pk]))
-        rent_response = self.client.get(reverse("listings:detail", args=[rent.pk]))
+        sale_response = self.client.get(reverse("listings:detail_slug", args=[sale.pk, sale.slug]))
+        rent_response = self.client.get(reverse("listings:detail_slug", args=[rent.pk, rent.slug]))
 
         self.assertEqual(sale_response.status_code, 200)
         self.assertEqual(rent_response.status_code, 200)
@@ -812,7 +812,7 @@ class PropertyMediaGalleryTests(TestCase):
             poster="properties/video_posters/tour-poster.jpg",
             title="بازدید ویدئویی",
         )
-        response = self.client.get(reverse("listings:detail", args=[self.property.pk]))
+        response = self.client.get(reverse("listings:detail_slug", args=[self.property.pk, self.property.slug]))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "data-property-gallery")
         self.assertContains(response, "data-gallery-prev")
@@ -840,7 +840,7 @@ class PropertyMediaGalleryTests(TestCase):
             video_url="https://youtube.com.evil.example/watch?v=abc123xyz90",
             title="پیوند خارجی",
         )
-        response = self.client.get(reverse("listings:detail", args=[self.property.pk]))
+        response = self.client.get(reverse("listings:detail_slug", args=[self.property.pk, self.property.slug]))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'src="https://www.youtube-nocookie.com/embed/abc123xyz90?enablejsapi=1"')
         self.assertContains(response, 'href="https://youtube.com.evil.example/watch?v=abc123xyz90"')
@@ -1104,7 +1104,7 @@ class PropertyPublicationDateTests(TestCase):
         )
 
         with patch("listings.utils.dates.timezone.localdate", return_value=date(2025, 3, 25)):
-            response = self.client.get(reverse("listings:detail", args=[prop.pk]))
+            response = self.client.get(reverse("listings:detail_slug", args=[prop.pk, prop.slug]))
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "ثبت شده در ۴ روز پیش")
@@ -1133,3 +1133,106 @@ class PropertyPublicationDateTests(TestCase):
         self.assertContains(response, "آخرین ویرایش")
         self.assertContains(response, "۰۱ فروردین ۱۴۰۴")
         self.assertContains(response, "۰۲ فروردین ۱۴۰۴")
+
+
+class SEOInfrastructureTests(TestCase):
+    def setUp(self):
+        self.property = Property.objects.create(
+            title="آپارتمان ۹۵ متری زعفرانیه",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            province="تهران",
+            city="تهران",
+            neighborhood="زعفرانیه",
+            area=95,
+            bedrooms=2,
+            price=8_500_000_000,
+            status=Property.STATUS_ACTIVE,
+        )
+
+    def test_homepage_renders_canonical_meta_and_site_structured_data(self):
+        response = self.client.get(reverse("listings:list"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '<link rel="canonical" href="http://testserver/">')
+        self.assertContains(response, '<meta name="robots" content="index,follow">')
+        self.assertContains(response, '<meta name="description"')
+        self.assertContains(response, '"@type":"RealEstateAgent"')
+        self.assertContains(response, '"@type":"WebSite"')
+
+    def test_filtered_search_results_are_noindex_and_canonicalize_to_home(self):
+        response = self.client.get(reverse("listings:list"), {"city": "تهران"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '<meta name="robots" content="noindex,follow">')
+        self.assertContains(response, '<link rel="canonical" href="http://testserver/">')
+
+    def test_unfiltered_second_page_has_a_self_referencing_canonical(self):
+        for index in range(12):
+            Property.objects.create(
+                title=f"ملک صفحه‌بندی {index}",
+                deal_type=Property.DEAL_SALE,
+                usage_type=Property.USAGE_RESIDENTIAL,
+                property_type=Property.PT_APARTMENT,
+                status=Property.STATUS_ACTIVE,
+            )
+        response = self.client.get(reverse("listings:list"), {"page": "2"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            '<link rel="canonical" href="http://testserver/?page=2">',
+        )
+        self.assertContains(response, '<meta name="robots" content="index,follow">')
+
+    def test_invalid_pagination_returns_404(self):
+        self.assertEqual(self.client.get(reverse("listings:list"), {"page": "not-a-page"}).status_code, 404)
+        self.assertEqual(self.client.get(reverse("listings:list"), {"page": "999"}).status_code, 404)
+
+    def test_legacy_numeric_property_url_permanently_redirects_to_slug_url(self):
+        response = self.client.get(reverse("listings:detail", args=[self.property.pk]))
+        expected = reverse(
+            "listings:detail_slug",
+            args=[self.property.pk, self.property.slug],
+        )
+        self.assertEqual(response.status_code, 301)
+        self.assertEqual(response["Location"], f"http://testserver{expected}")
+
+    def test_property_detail_has_seo_title_description_canonical_and_breadcrumb(self):
+        self.property.seo_title = "فروش آپارتمان ۹۵ متری در زعفرانیه"
+        self.property.meta_description = "آپارتمان دوخوابه ۹۵ متری در زعفرانیه تهران."
+        self.property.save()
+        response = self.client.get(
+            reverse("listings:detail_slug", args=[self.property.pk, self.property.slug])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "<title>فروش آپارتمان ۹۵ متری در زعفرانیه — املاک نمونه</title>")
+        self.assertContains(response, 'content="آپارتمان دوخوابه ۹۵ متری در زعفرانیه تهران."')
+        self.assertContains(response, '"@type":"BreadcrumbList"')
+        self.assertContains(response, f'content="http://testserver{reverse("listings:detail_slug", args=[self.property.pk, self.property.slug])}"')
+
+    def test_non_active_property_is_noindex_but_remains_accessible(self):
+        self.property.status = Property.STATUS_SOLD
+        self.property.save()
+        response = self.client.get(
+            reverse("listings:detail_slug", args=[self.property.pk, self.property.slug])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '<meta name="robots" content="noindex,follow">')
+
+    def test_sitemap_contains_active_properties_but_not_sold_properties(self):
+        sold = Property.objects.create(
+            title="ملک فروخته‌شده در نقشه",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            status=Property.STATUS_SOLD,
+        )
+        response = self.client.get(reverse("sitemap"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, reverse("listings:detail_slug", args=[self.property.pk, self.property.slug]))
+        self.assertNotContains(response, reverse("listings:detail_slug", args=[sold.pk, sold.slug]))
+
+    def test_robots_txt_disallows_admin_and_advertises_sitemap(self):
+        response = self.client.get(reverse("robots_txt"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Disallow: /admin/")
+        self.assertContains(response, "Sitemap: http://testserver/sitemap.xml")
