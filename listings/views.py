@@ -103,6 +103,30 @@ _SEARCH_TEXT_TRANSLATION = str.maketrans({
 _SEARCH_STOP_WORDS = {"و", "در", "به", "از", "با", "برای", "که"}
 MAX_SEARCH_QUERY_LENGTH = 120
 MAX_SEARCH_TERMS = 8
+SEO_FILTER_PARAMETERS = frozenset({
+    "q",
+    "deal_type",
+    "usage_type",
+    "property_type",
+    "province",
+    "city",
+    "neighborhood",
+    "bedrooms",
+    "price_min",
+    "price_max",
+    "deposit_min",
+    "deposit_max",
+    "rent_min",
+    "rent_max",
+    "min_area",
+    "max_area",
+    "has_parking",
+    "has_elevator",
+    "has_storage",
+    "has_balcony",
+    "is_featured",
+    "sort",
+})
 
 
 def _normalize_search_text(value):
@@ -297,7 +321,7 @@ def property_list(request):
     # Arbitrary filter combinations are useful to visitors but should not create
     # an unbounded set of indexable search-result URLs. Pagination without
     # filters remains crawlable and receives a self-referencing canonical URL.
-    has_filters = any(key != "page" for key in request.GET.keys())
+    has_filters = any(key in SEO_FILTER_PARAMETERS for key in request.GET.keys())
     robots_noindex = has_filters
     canonical_path = request.path
     if not has_filters and page_obj.number > 1:
