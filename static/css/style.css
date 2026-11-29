@@ -748,3 +748,35 @@ a.contact-value:hover { color: var(--brand); }
     .gallery-prev { right: .65rem; left: auto; }
     .gallery-next { left: .65rem; right: auto; }
 }
+
+
+/* ---------- Discreet admin entry in the public footer ---------- */
+.site-footer-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .45rem;
+}
+.site-footer-admin-link {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 5px;
+    color: var(--text-muted);
+    font-size: .74rem;
+    line-height: 1.6;
+    text-decoration: none;
+    opacity: .72;
+    transition: color .16s ease, opacity .16s ease;
+}
+.site-footer-admin-link:hover,
+.site-footer-admin-link:focus-visible {
+    color: var(--brand);
+    opacity: 1;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.site-footer-admin-link:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 3px;
+    border-radius: 4px;
+}

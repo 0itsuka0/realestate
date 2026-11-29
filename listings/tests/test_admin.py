@@ -1,0 +1,357 @@
+from django.contrib.auth.models import Permission, User
+from django.test import TestCase
+from django.urls import reverse
+
+from listings.models import ContactItem, Property, PropertyImage, SocialLink, Ticket
+
+
+class ManagerAdminTests(TestCase):
+    def setUp(self):
+        self.root = User.objects.create_superuser(
+            username="rootadmin",
+            email="root@example.com",
+            password="Root-Test-Password-2026!",
+        )
+        self.client.force_login(self.root)
+
+    def test_manager_add_form_only_shows_login_and_section_checkboxes(self):
+        response = self.client.get(reverse("admin:auth_user_add"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'name="username"')
+        self.assertContains(response, 'name="password1"')
+        self.assertContains(response, 'name="password2"')
+        self.assertContains(response, 'name="can_manage_properties"')
+        self.assertContains(response, 'name="can_manage_contact"')
+        self.assertNotContains(response, 'name="email"')
+        self.assertNotContains(response, 'name="first_name"')
+        self.assertNotContains(response, 'name="groups"')
+        self.assertNotContains(response, 'name="user_permissions"')
+        self.assertNotContains(response, 'name="is_superuser"')
+
+    def test_create_manager_assigns_only_selected_section_permissions(self):
+        response = self.client.post(
+            reverse("admin:auth_user_add"),
+            {
+                "username": "propertymanager",
+                "password1": "Unique-Manager-Password-2026!",
+                "password2": "Unique-Manager-Password-2026!",
+                "is_superuser": "on",
+                "can_manage_properties": "on",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+
+        manager = User.objects.get(username="propertymanager")
+        self.assertTrue(manager.is_staff)
+        self.assertTrue(manager.is_active)
+        self.assertFalse(manager.is_superuser)
+        self.assertTrue(manager.has_perm("listings.view_property"))
+        self.assertTrue(manager.has_perm("listings.add_propertyimage"))
+        self.assertTrue(manager.has_perm("listings.change_propertyvideo"))
+        self.assertFalse(manager.has_perm("listings.view_ticket"))
+        self.assertFalse(manager.groups.exists())
+
+    def test_editing_manager_replaces_permissions_from_checkboxes(self):
+        manager = User.objects.create_user(
+            username="editablemanager",
+            password="Existing-Manager-Password-2026!",
+            is_staff=True,
+        )
+        property_permission = Permission.objects.get_by_natural_key(
+            "view_property", "listings", "property"
+        )
+        manager.user_permissions.add(property_permission)
+
+        response = self.client.post(
+            reverse("admin:auth_user_change", args=[manager.pk]),
+            {
+                "username": "editablemanager",
+                "can_manage_tickets": "on",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+
+        manager.refresh_from_db()
+        self.assertTrue(manager.has_perm("listings.view_ticket"))
+        self.assertTrue(manager.has_perm("listings.change_ticket"))
+        self.assertFalse(manager.has_perm("listings.view_property"))
+
+    def test_manager_can_be_deleted_from_manager_list(self):
+        manager = User.objects.create_user(
+            username="deleteme",
+            password="Delete-Manager-Password-2026!",
+            is_staff=True,
+        )
+        response = self.client.post(
+            reverse("admin:auth_user_delete", args=[manager.pk]),
+            {"post": "yes"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(User.objects.filter(pk=manager.pk).exists())
+
+    def test_view_only_session_access_does_not_offer_delete_action(self):
+        manager = User.objects.create_user(
+            username="sessionviewer",
+            password="Session-Viewer-Password-2026!",
+            is_staff=True,
+        )
+        view_permission = Permission.objects.get_by_natural_key(
+            "view_session", "sessions", "session"
+        )
+        manager.user_permissions.add(view_permission)
+        self.client.force_login(manager)
+
+        response = self.client.get(reverse("admin:sessions_session_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'value="delete_expired_sessions"')
+
+    def test_superuser_is_not_listed_as_a_manager(self):
+        response = self.client.get(reverse("admin:auth_user_changelist"))
+        self.assertEqual(response.status_code, 200)
+        listed_usernames = [
+            user.username for user in response.context["cl"].result_list
+        ]
+        self.assertNotIn("rootadmin", listed_usernames)
+
+    def test_manager_permissions_control_direct_admin_urls_and_menu(self):
+        manager = User.objects.create_user(
+            username="limitedmanager",
+            password="Limited-Manager-Password-2026!",
+            is_staff=True,
+        )
+        property_permissions = Permission.objects.filter(
+            content_type__app_label="listings",
+            content_type__model="property",
+        )
+        manager.user_permissions.add(*property_permissions)
+
+        self.client.force_login(manager)
+        allowed = self.client.get(reverse("admin:listings_property_changelist"))
+        denied = self.client.get(reverse("admin:listings_ticket_changelist"))
+        user_admin_denied = self.client.get(reverse("admin:auth_user_changelist"))
+        index = self.client.get(reverse("admin:index"))
+
+        self.assertEqual(allowed.status_code, 200)
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(user_admin_denied.status_code, 403)
+        self.assertContains(index, "فایل‌های ملکی")
+        self.assertNotContains(index, "تیکت‌ها")
+        self.assertNotContains(index, "مدیریت مدیران")
+
+class OwnerAccountTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_superuser(
+            username="rootowner",
+            email="root@example.com",
+            password="Root-Test-Password-2026!",
+        )
+        self.client.force_login(self.owner)
+
+    def test_owner_can_open_account_settings_and_password_change(self):
+        response = self.client.get(reverse("owner_account"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'name="username"')
+        self.assertContains(response, 'name="email"')
+        self.assertNotContains(response, 'name="first_name"')
+        self.assertNotContains(response, 'name="last_name"')
+        self.assertContains(response, reverse("admin:password_change"))
+        self.assertContains(response, 'class="button button-primary"')
+
+    def test_owner_can_update_username_and_email_without_changing_other_account_data(self):
+        self.owner.first_name = "Existing"
+        self.owner.last_name = "Owner Name"
+        self.owner.save(update_fields=["first_name", "last_name"])
+
+        response = self.client.post(
+            reverse("owner_account"),
+            {
+                "username": "siteowner",
+                "email": "owner@example.com",
+                "first_name": "Should Not Be Saved",
+                "last_name": "Should Not Be Saved",
+                "is_superuser": "",
+                "is_staff": "",
+            },
+        )
+        self.assertRedirects(response, reverse("owner_account"))
+
+        self.owner.refresh_from_db()
+        self.assertEqual(self.owner.username, "siteowner")
+        self.assertEqual(self.owner.email, "owner@example.com")
+        self.assertEqual(self.owner.first_name, "Existing")
+        self.assertEqual(self.owner.last_name, "Owner Name")
+        self.assertTrue(self.owner.is_superuser)
+        self.assertTrue(self.owner.is_staff)
+
+    def test_regular_staff_manager_cannot_open_owner_account_settings(self):
+        manager = User.objects.create_user(
+            username="ordinarymanager",
+            password="Manager-Test-Password-2026!",
+            is_staff=True,
+        )
+        self.client.force_login(manager)
+        response = self.client.get(reverse("owner_account"))
+        self.assertEqual(response.status_code, 403)
+
+    def test_owner_can_use_django_password_change_view(self):
+        response = self.client.get(reverse("admin:password_change"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'name="old_password"')
+
+class AdminPresentationTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_superuser(
+            username="adminpresentation",
+            email="adminpresentation@example.com",
+            password="Admin-Presentation-Password-2026!",
+        )
+        self.client.force_login(self.owner)
+
+    def test_admin_change_notice_uses_the_admin_notification_component(self):
+        ticket = Ticket.objects.create(
+            name="فرستندهٔ آزمایشی",
+            phone="09120000000",
+            subject="ADMIN_NOTICE_RENDER_TEST",
+            message="پیام آزمایشی",
+        )
+
+        response = self.client.post(
+            reverse("admin:listings_ticket_change", args=[ticket.pk]),
+            {
+                "status": Ticket.STATUS_READ,
+                "admin_note": "بررسی شد",
+                "_save": "ذخیره",
+            },
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "admin-notifications")
+        self.assertContains(response, "admin-notification--success")
+        self.assertContains(response, ticket.subject)
+
+    def test_admin_change_notice_is_not_rendered_on_public_homepage(self):
+        ticket = Ticket.objects.create(
+            name="فرستندهٔ آزمایشی",
+            phone="09120000000",
+            subject="ADMIN_NOTICE_MUST_NOT_LEAK",
+            message="پیام آزمایشی",
+        )
+
+        response = self.client.post(
+            reverse("admin:listings_ticket_change", args=[ticket.pk]),
+            {
+                "status": Ticket.STATUS_READ,
+                "admin_note": "بررسی شد",
+                "_save": "ذخیره",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+
+        public_response = self.client.get(reverse("listings:list"))
+        self.assertEqual(public_response.status_code, 200)
+        self.assertNotContains(public_response, ticket.subject)
+        self.assertNotContains(public_response, "admin-notification")
+
+    def test_property_changelist_has_last_edited_column_and_status_widget_class(self):
+        prop = Property.objects.create(
+            title="فایل جهت بررسی پنل",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            city="تهران",
+        )
+        PropertyImage.objects.create(
+            property=prop,
+            image="properties/images/admin-thumbnail.jpg",
+            order=0,
+        )
+        response = self.client.get(reverse("admin:listings_property_changelist"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "آخرین ویرایش")
+        self.assertContains(response, 'property-status-select')
+        self.assertContains(response, 'class="property-admin-thumbnail"')
+        self.assertContains(response, '/media/properties/images/admin-thumbnail.jpg')
+        displayed_columns = list(response.context["cl"].list_display)
+        self.assertLess(
+            displayed_columns.index("property_thumbnail"),
+            displayed_columns.index("title"),
+        )
+        # The changelist must load the JS that colors its editable status field.
+        self.assertContains(response, "listings/js/property_admin.js")
+
+    def test_property_change_form_does_not_prefetch_images_already_loaded_by_inline(self):
+        prop = Property.objects.create(
+            title="ملک فرم ویرایش",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+        )
+        PropertyImage.objects.create(
+            property=prop,
+            image="properties/images/edit-inline.jpg",
+            order=0,
+        )
+
+        response = self.client.get(
+            reverse("admin:listings_property_change", args=[prop.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        original = response.context["original"]
+        self.assertNotIn(
+            "images",
+            getattr(original, "_prefetched_objects_cache", {}),
+        )
+
+    def test_changelist_filters_are_above_the_table_and_collapsed(self):
+        response = self.client.get(reverse("admin:listings_property_changelist"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertLess(content.index('id="changelist-filter"'), content.index('id="changelist"'))
+        filter_panel = content.split('id="changelist-filter"', 1)[1].split('</search>', 1)[0]
+        self.assertIn("<details data-filter-title=", filter_panel)
+        detail_tags = [part.split(">", 1)[0] for part in filter_panel.split("<details")[1:]]
+        self.assertTrue(all(" open" not in tag for tag in detail_tags))
+
+    def test_sidebar_section_titles_are_plain_text_not_links(self):
+        response = self.client.get(reverse("admin:listings_property_changelist"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertIn('<span class="section">فایل‌های ملکی</span>', content)
+        self.assertNotIn('<a href="" class="section">فایل‌های ملکی</a>', content)
+
+class ContactManagementInterfaceTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_superuser(
+            username="contactowner",
+            email="contactowner@example.com",
+            password="Contact-Owner-Password-2026!",
+        )
+        self.client.force_login(self.owner)
+
+    def test_contact_admin_renders_local_visual_icon_selector(self):
+        response = self.client.get(
+            reverse("admin:listings_contactpage_changelist"),
+            follow=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "contact_icon_picker.js")
+        self.assertContains(response, "contact-icon-select")
+        self.assertContains(response, "data-icon-sprite")
+        self.assertContains(response, 'data-icon="headset"')
+        self.assertContains(response, "تقویم و زمان مراجعه")
+
+    def test_contact_item_icon_choices_include_varied_contact_categories(self):
+        choices = dict(ContactItem.TYPE_CHOICES)
+        for value in ("phone", "mobile", "email", "address", "website", "map", "support", "headset", "video"):
+            self.assertIn(value, choices)
+
+    def test_social_platform_choices_include_requested_local_messengers(self):
+        choices = dict(SocialLink.PLATFORM_CHOICES)
+        self.assertEqual(choices["eitaa"], "ایتا")
+        self.assertEqual(choices["soroush"], "سروش")
+        self.assertEqual(choices["bale"], "بله")
+        self.assertEqual(choices["rubika"], "روبیکا")
+        self.assertEqual(choices["shad"], "شاد")
