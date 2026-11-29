@@ -36,6 +36,23 @@ class TicketFormTests(TestCase):
         self.assertRedirects(response, reverse("listings:contact"))
         self.assertEqual(Ticket.objects.count(), 1)
 
+    def test_contact_confirmation_remains_visible_on_public_page(self):
+        response = self.client.post(
+            reverse("listings:contact"),
+            {
+                "name": "کاربر آزمایشی",
+                "phone": "09120000000",
+                "email": "test@example.com",
+                "subject": "تأیید پیام عمومی",
+                "message": "لطفاً با من تماس بگیرید.",
+                "website": "",
+            },
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "تیکت شما با موفقیت ارسال شد.")
+
     def test_valid_ticket_submissions_are_rate_limited_per_client(self):
         payload = {
             "name": "کاربر آزمایشی",
@@ -96,6 +113,16 @@ class TicketFormTests(TestCase):
         self.assertEqual(Ticket.objects.count(), 0)
 
 class PublicAssetPerformanceTests(TestCase):
+    def test_footer_links_to_the_named_admin_index_route(self):
+        response = self.client.get(reverse("listings:list"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "ورود مدیران")
+        self.assertContains(
+            response,
+            f'href="{reverse("admin:index")}"',
+        )
+
     def test_public_layout_does_not_load_unused_bootstrap_javascript(self):
         response = self.client.get(reverse("listings:list"))
 

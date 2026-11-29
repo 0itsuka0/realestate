@@ -11,6 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html
 
+from .admin_messages import AdminMessageMixin
 from .admin_permissions import (
     SECTION_PERMISSION_FIELDS,
     permissions_for_sections,
@@ -30,7 +31,11 @@ except admin.sites.NotRegistered:
     pass
 
 
-class AdminCSSMixin:
+class AdminModelAdmin(AdminMessageMixin, admin.ModelAdmin):
+    """Base admin class that scopes feedback messages to the admin UI."""
+
+
+class AdminCSSMixin(AdminModelAdmin):
     class Media:
         css = {'all': ('admin/css/custom_admin.css',)}
 
@@ -49,7 +54,7 @@ class PropertyVideoInline(admin.TabularInline):
 
 
 @admin.register(Property, site=admin_site)
-class PropertyAdmin(admin.ModelAdmin):
+class PropertyAdmin(AdminModelAdmin):
     list_display = (
         'property_thumbnail', 'title', 'deal_type', 'usage_type', 'property_type', 'city',
         'status', 'is_featured', 'created_at_jalali', 'updated_at_jalali',
@@ -126,7 +131,7 @@ class PropertyAdmin(admin.ModelAdmin):
 
 # ---------- تنظیمات سایت ----------
 @admin.register(SiteSettings, site=admin_site)
-class SiteSettingsAdmin(admin.ModelAdmin):
+class SiteSettingsAdmin(AdminModelAdmin):
     fieldsets = (
         ('برندینگ', {'fields': ('site_name', 'site_description', 'logo')}),
         ('بنر صفحهٔ اصلی', {'fields': ('banner_image', 'banner_title', 'banner_subtitle')}),
@@ -159,7 +164,7 @@ class SocialLinkInline(admin.TabularInline):
 
 
 @admin.register(ContactPage, site=admin_site)
-class ContactPageAdmin(AdminCSSMixin, admin.ModelAdmin):
+class ContactPageAdmin(AdminCSSMixin):
     inlines = [ContactItemInline, SocialLinkInline]
     readonly_fields = ('updated_at',)
     fields = ('updated_at',)
@@ -177,7 +182,7 @@ class ContactPageAdmin(AdminCSSMixin, admin.ModelAdmin):
 
 # ---------- تیکت‌ها ----------
 @admin.register(Ticket, site=admin_site)
-class TicketAdmin(AdminCSSMixin, admin.ModelAdmin):
+class TicketAdmin(AdminCSSMixin):
 
     list_display = ('view_button', 'subject', 'name', 'phone', 'status_badge', 'created_at')
     list_display_links = None
@@ -211,7 +216,7 @@ class TicketAdmin(AdminCSSMixin, admin.ModelAdmin):
 
 # ---------- لاگ‌های سیستم ----------
 @admin.register(LogEntry, site=admin_site)
-class LogEntryAdmin(AdminCSSMixin, admin.ModelAdmin):
+class LogEntryAdmin(AdminCSSMixin):
     list_display = ('action_time', 'user', 'content_type', 'object_repr', 'action_flag_display', 'short_message')
     list_filter = ('action_flag', 'content_type', 'action_time')
     search_fields = ('object_repr', 'change_message')
@@ -268,7 +273,7 @@ class LogEntryAdmin(AdminCSSMixin, admin.ModelAdmin):
 
 # ---------- جلسات ----------
 @admin.register(Session, site=admin_site)
-class SessionAdmin(admin.ModelAdmin):
+class SessionAdmin(AdminModelAdmin):
     list_display = ('session_key', 'expire_date', 'is_expired')
     date_hierarchy = 'expire_date'
     list_per_page = 100
@@ -295,7 +300,7 @@ class SessionAdmin(admin.ModelAdmin):
 
 
 # ---------- مدیریت مدیران ----------
-class UserAdmin(BaseUserAdmin):
+class UserAdmin(AdminMessageMixin, BaseUserAdmin):
     """Manage non-superuser staff accounts; only superusers may enter here."""
 
     form = ManagerChangeForm

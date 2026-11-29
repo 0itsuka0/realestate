@@ -6,6 +6,7 @@ from urllib.parse import parse_qs, urlparse
 
 from django.shortcuts import render, get_object_or_404, redirect
 
+from .admin_messages import ADMIN_MESSAGE_TAG
 from .admin_site import admin_site
 from .forms import OwnerAccountForm, TicketForm
 from .services.tickets import is_contact_submission_rate_limited
@@ -163,7 +164,11 @@ def owner_account(request):
         form = OwnerAccountForm(request.POST, instance=request.user)
         if form.is_valid():
             form.save()
-            messages.success(request, "اطلاعات حساب مدیر اصلی با موفقیت ذخیره شد.")
+            messages.success(
+                request,
+                "اطلاعات حساب مدیر اصلی با موفقیت ذخیره شد.",
+                extra_tags=ADMIN_MESSAGE_TAG,
+            )
             return redirect("owner_account")
     else:
         form = OwnerAccountForm(instance=request.user)

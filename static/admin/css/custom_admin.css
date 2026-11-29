@@ -1209,3 +1209,62 @@ html[data-theme="dark"] { --admin-button-ink: #2b2031; }
         height: 46px;
     }
 }
+
+
+/* ---------- Accessible, theme-aware admin notifications ---------- */
+.admin-notifications {
+    display: grid;
+    gap: 9px;
+    margin: 0 0 22px;
+}
+.admin-notification {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    padding: 11px 14px;
+    border: 1px solid color-mix(in srgb, var(--admin-info) 30%, var(--admin-surface));
+    border-inline-start: 4px solid var(--admin-info);
+    border-radius: 12px;
+    background: var(--admin-info-bg);
+    color: var(--admin-info);
+    box-shadow: var(--admin-shadow);
+    font-size: .79rem;
+    line-height: 1.8;
+}
+.admin-notification--success {
+    border-color: color-mix(in srgb, var(--admin-success) 30%, var(--admin-surface));
+    border-inline-start-color: var(--admin-success);
+    background: var(--admin-success-bg);
+    color: var(--admin-success);
+}
+.admin-notification--warning {
+    border-color: color-mix(in srgb, var(--admin-warning) 30%, var(--admin-surface));
+    border-inline-start-color: var(--admin-warning);
+    background: var(--admin-warning-bg);
+    color: var(--admin-warning);
+}
+.admin-notification--error {
+    border-color: color-mix(in srgb, var(--admin-danger) 30%, var(--admin-surface));
+    border-inline-start-color: var(--admin-danger);
+    background: var(--admin-danger-bg);
+    color: var(--admin-danger);
+}
+.admin-notification__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 23px;
+    height: 23px;
+    flex: 0 0 23px;
+    margin-top: 1px;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    font-size: .76rem;
+    font-weight: 700;
+    line-height: 1;
+}
+.admin-notification__content {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow-wrap: anywhere;
+}

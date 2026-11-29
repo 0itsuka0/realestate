@@ -3,7 +3,7 @@
 {% block title %}{{ title }} | پنل مدیریت املاک{% endblock %}
 {% block extrastyle %}
     {{ block.super }}
-    <link rel="stylesheet" href="{% static 'admin/css/custom_admin.css' %}?v=20261128-4">
+    <link rel="stylesheet" href="{% static 'admin/css/custom_admin.css' %}?v=20261129-1">
 {% endblock %}
 {% block branding %}
 <div class="admin-brand">
@@ -20,4 +20,27 @@
         <a href="{% url 'owner_account' %}">تنظیمات حساب</a> /
     {% endif %}
     {{ block.super }}
+{% endblock %}
+
+{% block messages %}
+    {% if messages %}
+        <div class="admin-notifications" aria-label="اعلان‌های پنل مدیریت" aria-live="polite">
+            {% for message in messages %}
+                <div class="admin-notification
+                    {% if message.level == 40 %}admin-notification--error
+                    {% elif message.level == 30 %}admin-notification--warning
+                    {% elif message.level == 25 %}admin-notification--success
+                    {% else %}admin-notification--info{% endif %}"
+                    role="{% if message.level == 40 %}alert{% else %}status{% endif %}">
+                    <span class="admin-notification__icon" aria-hidden="true">
+                        {% if message.level == 40 %}!
+                        {% elif message.level == 30 %}⚠
+                        {% elif message.level == 25 %}✓
+                        {% else %}i{% endif %}
+                    </span>
+                    <div class="admin-notification__content">{{ message }}</div>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
 {% endblock %}

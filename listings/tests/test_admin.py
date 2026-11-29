@@ -2,7 +2,7 @@ from django.contrib.auth.models import Permission, User
 from django.test import TestCase
 from django.urls import reverse
 
-from listings.models import ContactItem, Property, PropertyImage, SocialLink
+from listings.models import ContactItem, Property, PropertyImage, SocialLink, Ticket
 
 
 class ManagerAdminTests(TestCase):
@@ -207,6 +207,52 @@ class AdminPresentationTests(TestCase):
             password="Admin-Presentation-Password-2026!",
         )
         self.client.force_login(self.owner)
+
+    def test_admin_change_notice_uses_the_admin_notification_component(self):
+        ticket = Ticket.objects.create(
+            name="فرستندهٔ آزمایشی",
+            phone="09120000000",
+            subject="ADMIN_NOTICE_RENDER_TEST",
+            message="پیام آزمایشی",
+        )
+
+        response = self.client.post(
+            reverse("admin:listings_ticket_change", args=[ticket.pk]),
+            {
+                "status": Ticket.STATUS_READ,
+                "admin_note": "بررسی شد",
+                "_save": "ذخیره",
+            },
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "admin-notifications")
+        self.assertContains(response, "admin-notification--success")
+        self.assertContains(response, ticket.subject)
+
+    def test_admin_change_notice_is_not_rendered_on_public_homepage(self):
+        ticket = Ticket.objects.create(
+            name="فرستندهٔ آزمایشی",
+            phone="09120000000",
+            subject="ADMIN_NOTICE_MUST_NOT_LEAK",
+            message="پیام آزمایشی",
+        )
+
+        response = self.client.post(
+            reverse("admin:listings_ticket_change", args=[ticket.pk]),
+            {
+                "status": Ticket.STATUS_READ,
+                "admin_note": "بررسی شد",
+                "_save": "ذخیره",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+
+        public_response = self.client.get(reverse("listings:list"))
+        self.assertEqual(public_response.status_code, 200)
+        self.assertNotContains(public_response, ticket.subject)
+        self.assertNotContains(public_response, "admin-notification")
 
     def test_property_changelist_has_last_edited_column_and_status_widget_class(self):
         prop = Property.objects.create(
