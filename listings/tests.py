@@ -1166,6 +1166,12 @@ class SEOInfrastructureTests(TestCase):
         self.assertContains(response, '<meta name="robots" content="noindex,follow">')
         self.assertContains(response, '<link rel="canonical" href="http://testserver/">')
 
+    def test_tracking_parameters_do_not_noindex_the_homepage(self):
+        response = self.client.get(reverse("listings:list"), {"utm_source": "newsletter"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '<meta name="robots" content="index,follow">')
+        self.assertContains(response, '<link rel="canonical" href="http://testserver/">')
+
     def test_unfiltered_second_page_has_a_self_referencing_canonical(self):
         for index in range(12):
             Property.objects.create(
