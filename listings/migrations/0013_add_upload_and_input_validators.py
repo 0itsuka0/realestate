@@ -7,7 +7,7 @@ import listings.validators
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("listings", "0010_add_query_performance_indexes"),
+        ("listings", "0012_add_optimized_property_images"),
     ]
 
     operations = [

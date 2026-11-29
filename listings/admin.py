@@ -64,6 +64,7 @@ class PropertyAdmin(AdminModelAdmin):
     search_fields = ('title', 'city', 'neighborhood', 'address', 'description')
     list_editable = ('status',)
     inlines = [PropertyImageInline, PropertyVideoInline]
+    readonly_fields = ('slug',)
 
     fieldsets = (
         ('اطلاعات اصلی', {'fields': ('title', 'status', 'is_featured')}),
@@ -77,6 +78,10 @@ class PropertyAdmin(AdminModelAdmin):
         ('قیمت — فروش', {'fields': ('price', 'price_per_meter'), 'classes': ('sale-price-group',)}),
         ('قیمت — اجاره', {'fields': ('deposit', 'rent', 'is_convertible'), 'classes': ('rent-price-group',)}),
         ('تماس و توضیحات', {'fields': ('phone', 'description')}),
+        ('بهینه‌سازی موتور جست‌وجو', {
+            'fields': ('slug', 'seo_title', 'meta_description'),
+            'description': 'در صورت خالی‌بودن عنوان و توضیحات SEO، سایت از اطلاعات واقعی ملک استفاده می‌کند.',
+        }),
     )
 
     def get_queryset(self, request):
@@ -84,7 +89,7 @@ class PropertyAdmin(AdminModelAdmin):
         resolver_match = getattr(request, 'resolver_match', None)
         if resolver_match and resolver_match.url_name == 'listings_property_changelist':
             first_image_queryset = PropertyImage.objects.only(
-                'id', 'property_id', 'image', 'order'
+                'id', 'property_id', 'image', 'optimized_image', 'order'
             ).order_by('order', 'id')[:1]
             queryset = queryset.prefetch_related(
                 Prefetch(

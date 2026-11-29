@@ -67,7 +67,7 @@ def validate_existing_rows(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("listings", "0011_add_upload_and_input_validators"),
+        ("listings", "0013_add_upload_and_input_validators"),
     ]
 
     operations = [

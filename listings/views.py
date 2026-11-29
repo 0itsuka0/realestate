@@ -1,17 +1,72 @@
 from django.contrib import messages
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
+from django.http import HttpResponse, HttpResponsePermanentRedirect
+from django.shortcuts import render, get_object_or_404, redirect
+from django.urls import reverse
+from django.utils.html import strip_tags
+from django.utils.safestring import mark_safe
+import json
 import re
 from urllib.parse import parse_qs, urlparse
-
-from django.shortcuts import render, get_object_or_404, redirect
 
 from .admin_messages import ADMIN_MESSAGE_TAG
 from .admin_site import admin_site
 from .forms import OwnerAccountForm, TicketForm
-from .services.tickets import is_contact_submission_rate_limited
-from .selectors.property_search import property_list_context
 from .models import Property
+from .selectors.property_search import property_list_context
+from .services.tickets import is_contact_submission_rate_limited
+
+
+def _json_ld(data):
+    """Serialize JSON-LD safely for embedding in an HTML script element."""
+    serialized = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    serialized = (
+        serialized.replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+    )
+    return mark_safe(serialized)
+
+
+def robots_txt(request):
+    """Expose crawler guidance and the canonical sitemap location."""
+    sitemap_url = request.build_absolute_uri(reverse("sitemap"))
+    content = (
+        "User-agent: *\n"
+        "Allow: /\n"
+        "Disallow: /admin/\n\n"
+        f"Sitemap: {sitemap_url}\n"
+    )
+    return HttpResponse(content, content_type="text/plain; charset=utf-8")
+
+
+def _property_meta_description(prop):
+    """Return an accurate description based only on facts stored for the property."""
+    if prop.meta_description and prop.meta_description.strip():
+        return " ".join(prop.meta_description.split())[:320]
+
+    description = " ".join(strip_tags(prop.description or "").split())
+    if description:
+        return description[:320]
+
+    parts = [prop.get_deal_type_display(), prop.get_property_type_display()]
+    if prop.area:
+        parts.append(f"{prop.area} متر مربع")
+    if prop.bedrooms:
+        parts.append(f"{prop.bedrooms} خوابه")
+    location = "، ".join(part for part in (prop.province, prop.city, prop.neighborhood) if part)
+    if location:
+        parts.append(location)
+    if prop.deal_type == Property.DEAL_SALE and prop.price:
+        parts.append(f"قیمت {prop.price:,} تومان")
+    elif prop.deal_type == Property.DEAL_RENT:
+        if prop.deposit:
+            parts.append(f"ودیعه {prop.deposit:,} تومان")
+        if prop.rent:
+            parts.append(f"اجاره {prop.rent:,} تومان")
+    parts.append("مشاهده تصاویر و مشخصات ملک")
+    return "، ".join(parts)[:320]
 
 
 def property_list(request):
@@ -61,19 +116,26 @@ def _is_direct_video_url(video_url):
     )
 
 
-def property_detail(request, pk):
+def property_detail(request, pk, slug=None):
     # لینک مستقیم همه وضعیت‌ها را برای مشاهده آرشیو می‌پذیرد.
     prop = get_object_or_404(
         Property.objects.prefetch_related("images", "videos"),
         pk=pk,
     )
 
+    canonical_path = reverse(
+        "listings:detail_slug",
+        kwargs={"pk": prop.pk, "slug": prop.slug},
+    )
+    if slug != prop.slug:
+        return HttpResponsePermanentRedirect(request.build_absolute_uri(canonical_path))
+
     media_items = []
     for img in prop.images.all():
         media_items.append(
             {
                 "type": "image",
-                "url": img.image.url,
+                "url": img.display_image.url,
                 "caption": img.caption or "",
             }
         )
@@ -100,12 +162,40 @@ def property_detail(request, pk):
                 }
             )
 
+    canonical_url = request.build_absolute_uri(canonical_path)
+    site_name = "صفحهٔ اصلی"
+    breadcrumb_data = {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {
+                "@type": "ListItem",
+                "position": 1,
+                "name": site_name or "صفحهٔ اصلی",
+                "item": request.build_absolute_uri(reverse("listings:list")),
+            },
+            {
+                "@type": "ListItem",
+                "position": 2,
+                "name": prop.title,
+                "item": canonical_url,
+            },
+        ],
+    }
+
+    main_image = prop.main_image
+    og_image_url = request.build_absolute_uri(main_image.url) if main_image else ""
     return render(
         request,
         "listings/detail.html",
         {
             "property": prop,
             "media_items": media_items,
+            "canonical_url": canonical_url,
+            "meta_description": _property_meta_description(prop),
+            "robots_noindex": prop.status != Property.STATUS_ACTIVE,
+            "og_image_url": og_image_url,
+            "property_json_ld": _json_ld(breadcrumb_data),
         },
     )
 

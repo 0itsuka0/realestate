@@ -1,12 +1,21 @@
+from django.contrib.sitemaps.views import sitemap
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
-from listings.views import owner_account
+from listings.views import owner_account, robots_txt
+from listings.sitemaps import PropertySitemap, StaticSitemap
+
+sitemaps = {
+    "static": StaticSitemap,
+    "properties": PropertySitemap,
+}
 from listings.admin_site import admin_site
 
 urlpatterns = [
     path('admin/account/', owner_account, name='owner_account'),
     path('admin/', admin_site.urls),
+    path('sitemap.xml', sitemap, {'sitemaps': sitemaps}, name='sitemap'),
+    path('robots.txt', robots_txt, name='robots_txt'),
     path('', include('listings.urls')),
 ]
 

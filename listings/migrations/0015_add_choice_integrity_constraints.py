@@ -44,7 +44,7 @@ def validate_existing_choice_values(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("listings", "0012_add_database_integrity_constraints"),
+        ("listings", "0014_add_database_integrity_constraints"),
     ]
 
     operations = [

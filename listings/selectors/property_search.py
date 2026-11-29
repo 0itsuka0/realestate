@@ -1,7 +1,8 @@
 import re
 import unicodedata
 
-from django.core.paginator import Paginator
+from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
+from django.http import Http404
 from django.db.models import Prefetch, Q
 
 from listings.models import Property, PropertyImage
@@ -42,6 +43,30 @@ _SEARCH_TEXT_TRANSLATION = str.maketrans({
 _SEARCH_STOP_WORDS = {"و", "در", "به", "از", "با", "برای", "که"}
 MAX_SEARCH_QUERY_LENGTH = 120
 MAX_SEARCH_TERMS = 8
+SEO_FILTER_PARAMETERS = frozenset({
+    "q",
+    "deal_type",
+    "usage_type",
+    "property_type",
+    "province",
+    "city",
+    "neighborhood",
+    "bedrooms",
+    "price_min",
+    "price_max",
+    "deposit_min",
+    "deposit_max",
+    "rent_min",
+    "rent_max",
+    "min_area",
+    "max_area",
+    "has_parking",
+    "has_elevator",
+    "has_storage",
+    "has_balcony",
+    "is_featured",
+    "sort",
+})
 
 
 def _normalize_search_text(value):
@@ -99,7 +124,7 @@ def _apply_range(queryset, field_name, minimum, maximum):
 
 def property_list_context(request):
     main_image_queryset = PropertyImage.objects.only(
-        "id", "property_id", "image", "order"
+        "id", "property_id", "image", "optimized_image", "order"
     ).order_by("order", "id")[:1]
     queryset = (
         Property.objects.filter(status=Property.STATUS_ACTIVE)
@@ -228,7 +253,16 @@ def property_list_context(request):
     ]
 
     paginator = Paginator(queryset, 12)
-    page_obj = paginator.get_page(request.GET.get("page"))
+    try:
+        page_obj = paginator.page(request.GET.get("page") or 1)
+    except (PageNotAnInteger, EmptyPage, ValueError):
+        raise Http404("صفحهٔ درخواستی وجود ندارد.")
+
+    has_filters = any(key in SEO_FILTER_PARAMETERS for key in request.GET.keys())
+    if not has_filters and page_obj.number > 1:
+        canonical_url = request.build_absolute_uri(f"{request.path}?page={page_obj.number}")
+    else:
+        canonical_url = request.build_absolute_uri(request.path)
 
     context = {
         "properties": page_obj.object_list,
@@ -239,5 +273,7 @@ def property_list_context(request):
         "filters": request.GET,
         "count": paginator.count,
         "sort": sort,
+        "robots_noindex": has_filters,
+        "canonical_url": canonical_url,
     }
     return context

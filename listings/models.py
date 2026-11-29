@@ -1,7 +1,15 @@
+import builtins
+import logging
+from io import BytesIO
+from pathlib import Path
+
 from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
+from django.utils.text import slugify
+from PIL import Image, ImageOps
 
 from .validators import (
     validate_image_file,
@@ -9,6 +17,9 @@ from .validators import (
     validate_http_url,
     validate_video_file,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 # ---------- فایل ملکی ----------
@@ -67,6 +78,9 @@ class Property(models.Model):
 
     # --- فیلدهای ضروری ---
     title = models.CharField(max_length=200, verbose_name='عنوان')
+    slug = models.SlugField(max_length=220, blank=True, allow_unicode=True, verbose_name='شناسهٔ نشانی')
+    seo_title = models.CharField(max_length=255, blank=True, verbose_name='عنوان SEO')
+    meta_description = models.CharField(max_length=320, blank=True, verbose_name='توضیحات متا')
     deal_type = models.CharField(max_length=20, choices=DEAL_CHOICES, default=DEAL_SALE, verbose_name='نوع معامله')
     usage_type = models.CharField(max_length=20, choices=USAGE_CHOICES, default=USAGE_RESIDENTIAL, verbose_name='کاربری')
     property_type = models.CharField(max_length=20, choices=PT_CHOICES, verbose_name='نوع ملک')
@@ -180,6 +194,12 @@ class Property(models.Model):
             ),
         ]
 
+    def save(self, *args, **kwargs):
+        # Keep the public URL stable once created; only generate a slug when absent.
+        if not self.slug:
+            self.slug = slugify(self.title, allow_unicode=True) or 'property'
+        super().save(*args, **kwargs)
+
     def clean(self):
         errors = {}
         if self.deal_type and self.usage_type and self.property_type:
@@ -200,15 +220,15 @@ class Property(models.Model):
         # Listing/admin querysets prefetch only the first image to keep memory use bounded.
         first_image = getattr(self, "_main_image_prefetch", None)
         if first_image is not None:
-            return first_image[0].image if first_image else None
+            return first_image[0].display_image if first_image else None
 
         # Keep compatibility with callers that prefetch the complete related manager.
         prefetched = getattr(self, "_prefetched_objects_cache", {}).get("images")
         if prefetched is not None:
-            return prefetched[0].image if prefetched else None
+            return prefetched[0].display_image if prefetched else None
 
         first = self.images.first()
-        return first.image if first else None
+        return first.display_image if first else None
 
     @property
     def is_active(self):
@@ -223,6 +243,13 @@ class PropertyImage(models.Model):
         Property, related_name='images', on_delete=models.CASCADE, verbose_name='فایل ملکی'
     )
     image = models.ImageField(upload_to='properties/images/', validators=[validate_image_file], verbose_name='تصویر')
+    optimized_image = models.ImageField(
+        upload_to='properties/optimized/',
+        blank=True,
+        null=True,
+        editable=False,
+        verbose_name='نسخهٔ بهینهٔ WebP',
+    )
     caption = models.CharField(max_length=200, blank=True, verbose_name='عنوان تصویر')
     order = models.PositiveSmallIntegerField(default=0, verbose_name='ترتیب')
 
@@ -236,6 +263,61 @@ class PropertyImage(models.Model):
                 name='propimage_property_order_idx',
             ),
         ]
+
+    def save(self, *args, **kwargs):
+        previous_image_name = None
+        if self.pk:
+            previous_image_name = (
+                type(self).objects.filter(pk=self.pk)
+                .values_list("image", flat=True)
+                .first()
+            )
+        source_changed = self._state.adding or (
+            bool(self.image) and self.image.name != previous_image_name
+        )
+
+        super().save(*args, **kwargs)
+        if source_changed:
+            self.generate_optimized_image()
+
+    def generate_optimized_image(self):
+        """Create a WebP derivative while preserving the original uploaded file."""
+        if not self.image:
+            return False
+
+        previous_optimized_name = self.optimized_image.name if self.optimized_image else ""
+        try:
+            self.image.open("rb")
+            with Image.open(self.image) as original:
+                # Keep animated uploads untouched rather than silently flattening them.
+                if getattr(original, "is_animated", False):
+                    return False
+
+                optimized = ImageOps.exif_transpose(original)
+                optimized.thumbnail((1920, 1920), Image.Resampling.LANCZOS)
+                if optimized.mode not in {"RGB", "RGBA"}:
+                    has_transparency = "transparency" in optimized.info
+                    optimized = optimized.convert("RGBA" if has_transparency else "RGB")
+
+                buffer = BytesIO()
+                optimized.save(buffer, format="WEBP", quality=82, method=6)
+                image_bytes = buffer.getvalue()
+        except (OSError, ValueError, TypeError) as exc:
+            # The public template falls back to the original image if conversion fails.
+            logger.warning("Could not optimize property image %s: %s", self.pk, exc)
+            return False
+
+        filename = f"{Path(self.image.name).stem}.webp"
+        self.optimized_image.save(filename, ContentFile(image_bytes), save=False)
+        super().save(update_fields=["optimized_image"])
+
+        if previous_optimized_name and previous_optimized_name != self.optimized_image.name:
+            self.optimized_image.storage.delete(previous_optimized_name)
+        return True
+
+    @builtins.property
+    def display_image(self):
+        return self.optimized_image if self.optimized_image else self.image
 
     def __str__(self):
         return f"تصویر {self.id} برای {self.property.title}"
