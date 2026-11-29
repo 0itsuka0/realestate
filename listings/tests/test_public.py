@@ -3,7 +3,6 @@ from pathlib import Path
 import sqlite3
 import tempfile
 
-from django.conf import settings
 from django.core.cache import cache
 from django.core.management import call_command
 from django.core.management.base import CommandError

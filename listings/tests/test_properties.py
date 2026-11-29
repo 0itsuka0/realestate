@@ -1,7 +1,5 @@
 from datetime import date, datetime, timezone as datetime_timezone
 from io import BytesIO
-from pathlib import Path
-import tempfile
 from unittest.mock import patch
 
 from PIL import Image
