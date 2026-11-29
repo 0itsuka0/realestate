@@ -10,7 +10,7 @@ from .admin_site import admin_site
 from .forms import OwnerAccountForm, TicketForm
 from .services.tickets import is_contact_submission_rate_limited
 from .selectors.property_search import property_list_context
-from .models import Property, PropertyImage
+from .models import Property
 
 
 def property_list(request):

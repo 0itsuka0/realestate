@@ -1,27 +1,19 @@
 from datetime import date, datetime, timezone as datetime_timezone
-from io import BytesIO, StringIO
+from io import BytesIO
 from pathlib import Path
-import sqlite3
 import tempfile
 from unittest.mock import patch
 
 from PIL import Image
-from django.conf import settings
-from django.contrib.auth.models import Permission, User
-from django.core.cache import cache
+from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.core.management import call_command
-from django.core.management.base import CommandError
 from django.db import IntegrityError, transaction
-from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
-from django.urls import resolve, reverse
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.urls import reverse
 
-from listings.context_processors import site_context
-from listings.forms import TicketForm
 from listings.models import (
-    ContactItem, ContactPage, Property, PropertyImage, PropertyVideo,
-    SiteSettings, SocialLink, Ticket,
+    ContactItem, Property, PropertyImage, PropertyVideo, SiteSettings, SocialLink, Ticket,
 )
 from listings.utils.dates import days_since, format_jalali_date
 

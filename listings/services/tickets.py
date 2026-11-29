@@ -6,7 +6,7 @@ from django.core.cache import cache
 
 def is_contact_submission_rate_limited(request):
     """
-    Throttle valid public ticket submissions by the connecting IP.
+    Throttle public contact-form POST attempts by the connecting IP.
 
     Only a one-way hash of REMOTE_ADDR is used as the cache key. Forwarded
     headers are intentionally ignored because they are user-controllable

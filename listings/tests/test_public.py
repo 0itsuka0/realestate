@@ -1,29 +1,18 @@
-from datetime import date, datetime, timezone as datetime_timezone
-from io import BytesIO, StringIO
+from io import StringIO
 from pathlib import Path
 import sqlite3
 import tempfile
-from unittest.mock import patch
 
-from PIL import Image
 from django.conf import settings
-from django.contrib.auth.models import Permission, User
 from django.core.cache import cache
-from django.core.exceptions import ValidationError
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.db import IntegrityError, transaction
-from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import resolve, reverse
 
 from listings.context_processors import site_context
 from listings.forms import TicketForm
-from listings.models import (
-    ContactItem, ContactPage, Property, PropertyImage, PropertyVideo,
-    SiteSettings, SocialLink, Ticket,
-)
-from listings.utils.dates import days_since, format_jalali_date
+from listings.models import ContactItem, ContactPage, SiteSettings, SocialLink, Ticket
 
 
 class TicketFormTests(TestCase):
@@ -61,13 +50,21 @@ class TicketFormTests(TestCase):
             CONTACT_SUBMISSION_LIMIT=1,
             CONTACT_SUBMISSION_WINDOW_SECONDS=300,
         ):
-            first_response = self.client.post(reverse("listings:contact"), payload)
-            second_response = self.client.post(reverse("listings:contact"), payload)
+            first_response = self.client.post(
+                reverse("listings:contact"), payload, REMOTE_ADDR="192.0.2.10"
+            )
+            other_address_response = self.client.post(
+                reverse("listings:contact"), payload, REMOTE_ADDR="192.0.2.11"
+            )
+            blocked_response = self.client.post(
+                reverse("listings:contact"), payload, REMOTE_ADDR="192.0.2.10"
+            )
 
         self.assertRedirects(first_response, reverse("listings:contact"))
-        self.assertEqual(second_response.status_code, 429)
-        self.assertEqual(second_response["Retry-After"], "300")
-        self.assertEqual(Ticket.objects.count(), 1)
+        self.assertRedirects(other_address_response, reverse("listings:contact"))
+        self.assertEqual(blocked_response.status_code, 429)
+        self.assertEqual(blocked_response["Retry-After"], "300")
+        self.assertEqual(Ticket.objects.count(), 2)
 
     def test_invalid_email_is_rejected(self):
         form = TicketForm(
