@@ -1,5 +1,5 @@
 from datetime import date, datetime, timezone as datetime_timezone
-from io import StringIO
+from io import BytesIO, StringIO
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -8,9 +8,12 @@ from django.contrib.auth.models import Permission, User
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 from django.urls import resolve, reverse
 from unittest.mock import patch
+
+from PIL import Image
 
 from .context_processors import site_context
 from .forms import TicketForm
@@ -1242,3 +1245,49 @@ class SEOInfrastructureTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Disallow: /admin/")
         self.assertContains(response, "Sitemap: http://testserver/sitemap.xml")
+
+
+class PropertyImageOptimizationTests(TestCase):
+    def setUp(self):
+        self.property = Property.objects.create(
+            title="ملک برای آزمایش تصاویر",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+        )
+        self.uploaded_image = None
+
+    def tearDown(self):
+        if self.uploaded_image:
+            for field in (self.uploaded_image.image, self.uploaded_image.optimized_image):
+                if field and field.name:
+                    field.storage.delete(field.name)
+
+    def test_upload_creates_webp_derivative_and_preserves_original(self):
+        source = BytesIO()
+        Image.new("RGB", (2400, 1600), (120, 160, 200)).save(source, format="PNG")
+        upload = SimpleUploadedFile(
+            "apartment-room.png",
+            source.getvalue(),
+            content_type="image/png",
+        )
+
+        self.uploaded_image = PropertyImage.objects.create(
+            property=self.property,
+            image=upload,
+            caption="نمای اتاق",
+        )
+        self.uploaded_image.refresh_from_db()
+
+        self.assertTrue(self.uploaded_image.image.name.endswith(".png"))
+        self.assertTrue(self.uploaded_image.optimized_image.name.endswith(".webp"))
+        self.assertEqual(
+            self.uploaded_image.display_image.name,
+            self.uploaded_image.optimized_image.name,
+        )
+        self.assertTrue(self.uploaded_image.image.storage.exists(self.uploaded_image.image.name))
+
+        with self.uploaded_image.optimized_image.open("rb") as optimized_file:
+            with Image.open(optimized_file) as optimized:
+                self.assertEqual(optimized.format, "WEBP")
+                self.assertLessEqual(max(optimized.size), 1920)
