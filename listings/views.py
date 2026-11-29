@@ -118,23 +118,23 @@ def contact_page(request):
         if request.POST.get("website"):
             return redirect("listings:contact")
 
-        if form.is_valid():
-            if is_contact_submission_rate_limited(request):
-                messages.error(
-                    request,
-                    "تعداد درخواست‌های شما در مدت کوتاه زیاد است. لطفاً کمی بعد دوباره تلاش کنید.",
-                )
-                response = render(
-                    request,
-                    "listings/contact.html",
-                    {"ticket_form": form},
-                    status=429,
-                )
-                response["Retry-After"] = str(
-                    settings.CONTACT_SUBMISSION_WINDOW_SECONDS
-                )
-                return response
+        if is_contact_submission_rate_limited(request):
+            messages.error(
+                request,
+                "تعداد درخواست‌های شما در مدت کوتاه زیاد است. لطفاً کمی بعد دوباره تلاش کنید.",
+            )
+            response = render(
+                request,
+                "listings/contact.html",
+                {"ticket_form": form},
+                status=429,
+            )
+            response["Retry-After"] = str(
+                settings.CONTACT_SUBMISSION_WINDOW_SECONDS
+            )
+            return response
 
+        if form.is_valid():
             form.save()
             messages.success(
                 request,

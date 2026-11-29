@@ -1,6 +1,7 @@
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.db.models import Q
 
 from .validators import (
     validate_image_file,
@@ -126,6 +127,53 @@ class Property(models.Model):
                 fields=['status', 'deal_type', 'deposit', 'rent', '-created_at'],
                 name='prop_status_rent_price_idx',
             ),
+            models.Index(
+                fields=['status', 'deal_type', 'usage_type', 'property_type', '-created_at'],
+                name='prop_status_category_idx',
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(price__isnull=True) | Q(price__gte=0),
+                name='prop_price_nonnegative_ck',
+            ),
+            models.CheckConstraint(
+                condition=Q(price_per_meter__isnull=True) | Q(price_per_meter__gte=0),
+                name='prop_price_meter_nonneg_ck',
+            ),
+            models.CheckConstraint(
+                condition=Q(deposit__isnull=True) | Q(deposit__gte=0),
+                name='prop_deposit_nonnegative_ck',
+            ),
+            models.CheckConstraint(
+                condition=Q(rent__isnull=True) | Q(rent__gte=0),
+                name='prop_rent_nonnegative_ck',
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        deal_type='rent',
+                        usage_type='residential',
+                        property_type__in=[PT_APARTMENT, PT_HOUSE_VILLA],
+                    )
+                    | Q(
+                        deal_type='sale',
+                        usage_type='residential',
+                        property_type__in=[PT_APARTMENT, PT_HOUSE_VILLA, PT_LAND_OLD],
+                    )
+                    | Q(
+                        deal_type='rent',
+                        usage_type='commercial',
+                        property_type__in=[PT_OFFICE, PT_SHOP, PT_INDUSTRIAL],
+                    )
+                    | Q(
+                        deal_type='sale',
+                        usage_type='commercial',
+                        property_type__in=[PT_OFFICE, PT_SHOP, PT_INDUSTRIAL],
+                    )
+                ),
+                name='prop_type_combination_ck',
+            ),
         ]
 
     def clean(self):
@@ -214,6 +262,22 @@ class PropertyVideo(models.Model):
             models.Index(
                 fields=['property', 'order', 'id'],
                 name='propvideo_property_order_idx',
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    (
+                        Q(video_file__isnull=False)
+                        & ~Q(video_file='')
+                        & Q(video_url='')
+                    )
+                    | (
+                        (Q(video_file__isnull=True) | Q(video_file=''))
+                        & Q(video_url__gt='')
+                    )
+                ),
+                name='propvideo_source_xor_ck',
             ),
         ]
 

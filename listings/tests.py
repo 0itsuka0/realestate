@@ -8,6 +8,7 @@ from django.conf import settings
 from django.contrib.auth.models import Permission, User
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -21,6 +22,38 @@ from .context_processors import site_context
 from .forms import TicketForm
 from .models import ContactItem, ContactPage, Property, PropertyImage, PropertyVideo, SiteSettings, SocialLink, Ticket
 from .utils.dates import days_since, format_jalali_date
+
+
+class PropertyDatabaseConstraintTests(TestCase):
+    def setUp(self):
+        self.property_values = {
+            "title": "ملک برای آزمون محدودیت دیتابیس",
+            "deal_type": Property.DEAL_SALE,
+            "usage_type": Property.USAGE_RESIDENTIAL,
+            "property_type": Property.PT_APARTMENT,
+        }
+
+    def test_database_rejects_negative_property_prices(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Property.objects.create(**self.property_values, price=-1)
+
+    def test_database_rejects_invalid_property_category_combinations(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Property.objects.create(
+                    **{
+                        **self.property_values,
+                        "deal_type": Property.DEAL_RENT,
+                        "property_type": Property.PT_OFFICE,
+                    }
+                )
+
+    def test_database_rejects_video_records_without_exactly_one_source(self):
+        prop = Property.objects.create(**self.property_values)
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                PropertyVideo.objects.create(property=prop)
 
 
 class PropertyModelTests(TestCase):
@@ -1340,3 +1373,37 @@ class MediaFileCleanupTests(TestCase):
                 new_path = Path(media_root) / image.image.name
                 self.assertFalse(old_path.exists())
                 self.assertTrue(new_path.is_file())
+
+
+class MediaCleanupUpdateFieldsTests(TestCase):
+    def test_update_fields_excluding_media_does_not_delete_existing_file(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                prop = Property.objects.create(
+                    title="ملک برای آزمون update_fields",
+                    deal_type=Property.DEAL_SALE,
+                    usage_type=Property.USAGE_RESIDENTIAL,
+                    property_type=Property.PT_APARTMENT,
+                )
+                output = BytesIO()
+                Image.new("RGB", (3, 3), (20, 80, 120)).save(output, format="JPEG")
+                image = PropertyImage.objects.create(
+                    property=prop,
+                    image=SimpleUploadedFile(
+                        "retain.jpg", output.getvalue(), content_type="image/jpeg"
+                    ),
+                )
+                existing_path = Path(media_root) / image.image.name
+
+                image.caption = "فقط توضیح تغییر کرد"
+                with self.captureOnCommitCallbacks(execute=True):
+                    image.save(update_fields=["caption"])
+
+                self.assertTrue(existing_path.is_file())
+                self.assertEqual(
+                    PropertyImage.objects.get(pk=image.pk).image.name,
+                    image.image.name,
+                )

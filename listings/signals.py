@@ -48,11 +48,15 @@ def _delete_if_unreferenced(storage, name):
 
 
 @receiver(pre_save)
-def remember_replaced_media_files(sender, instance, raw=False, **kwargs):
+def remember_replaced_media_files(sender, instance, raw=False, update_fields=None, **kwargs):
     if raw or sender._meta.app_label != "listings" or not instance.pk:
         return
 
-    fields = _file_fields(sender)
+    fields = [
+        field
+        for field in _file_fields(sender)
+        if update_fields is None or field.name in update_fields
+    ]
     if not fields:
         return
 
