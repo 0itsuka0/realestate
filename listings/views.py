@@ -184,7 +184,7 @@ def _apply_range(queryset, field_name, minimum, maximum):
 
 def property_list(request):
     main_image_queryset = PropertyImage.objects.only(
-        "id", "property_id", "image", "order"
+        "id", "property_id", "image", "optimized_image", "order"
     ).order_by("order", "id")[:1]
     queryset = (
         Property.objects.filter(status=Property.STATUS_ACTIVE)
@@ -407,7 +407,7 @@ def property_detail(request, pk, slug=None):
         media_items.append(
             {
                 "type": "image",
-                "url": img.image.url,
+                "url": img.display_image.url,
                 "caption": img.caption or "",
             }
         )
