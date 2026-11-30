@@ -505,6 +505,7 @@ class PropertyMediaGalleryTests(TestCase):
         response = self.client.get(reverse("listings:detail_slug", args=[self.property.pk, self.property.slug]))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "data-property-gallery")
+        self.assertContains(response, "detail-gallery-column")
         self.assertContains(response, "data-gallery-prev")
         self.assertContains(response, "data-gallery-next")
         self.assertContains(response, "data-gallery-fullscreen")
