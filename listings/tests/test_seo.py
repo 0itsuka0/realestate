@@ -121,7 +121,7 @@ class SEOInfrastructureTests(TestCase):
         )
         home_response = self.client.get(reverse("listings:list"))
         self.assertEqual(home_response.status_code, 200)
-        self.assertContains(home_response, "<title>نام تازهٔ مجموعه</title>")
+        self.assertContains(home_response, "<title>خرید، فروش و اجارهٔ املاک — نام تازهٔ مجموعه</title>")
         self.assertContains(
             home_response,
             '<meta property="og:site_name" content="نام تازهٔ مجموعه">',
