@@ -66,15 +66,34 @@ class SEOInfrastructureTests(TestCase):
         self.assertEqual(self.client.get(reverse("listings:list"), {"page": "not-a-page"}).status_code, 404)
         self.assertEqual(self.client.get(reverse("listings:list"), {"page": "999"}).status_code, 404)
 
-    def test_legacy_numeric_property_url_permanently_redirects_to_slug_url(self):
-        response = self.client.get(reverse("listings:detail", args=[self.property.pk]))
-        expected = reverse(
+    def test_numeric_only_property_url_is_not_routed(self):
+        response = self.client.get(f"/property/{self.property.pk}/")
+        self.assertEqual(response.status_code, 404)
+
+    def test_title_change_updates_slug_and_redirects_previous_url(self):
+        previous_slug = self.property.slug
+        previous_url = reverse(
+            "listings:detail_slug",
+            args=[self.property.pk, previous_slug],
+        )
+
+        self.property.title = "آپارتمان بازسازی‌شده در ولنجک"
+        self.property.save(update_fields=["title"])
+        self.property.refresh_from_db()
+
+        self.assertNotEqual(self.property.slug, previous_slug)
+        current_url = reverse(
             "listings:detail_slug",
             args=[self.property.pk, self.property.slug],
         )
-        self.assertEqual(response.status_code, 301)
-        self.assertEqual(response["Location"], f"http://testserver{expected}")
+        self.assertEqual(self.client.get(current_url).status_code, 200)
 
+        previous_response = self.client.get(previous_url)
+        self.assertEqual(previous_response.status_code, 301)
+        self.assertEqual(
+            previous_response["Location"],
+            f"http://testserver{current_url}",
+        )
     def test_property_detail_has_seo_title_description_canonical_and_breadcrumb(self):
         self.property.seo_title = "فروش آپارتمان ۹۵ متری در زعفرانیه"
         self.property.meta_description = "آپارتمان دوخوابه ۹۵ متری در زعفرانیه تهران."
@@ -105,14 +124,6 @@ class SEOInfrastructureTests(TestCase):
                     )
                 )
                 self.assertEqual(response.status_code, 404)
-
-    def test_legacy_numeric_url_does_not_expose_an_inactive_property(self):
-        self.property.status = Property.STATUS_SUSPENDED
-        self.property.save(update_fields=["status", "updated_at"])
-        response = self.client.get(
-            reverse("listings:detail", args=[self.property.pk])
-        )
-        self.assertEqual(response.status_code, 404)
 
     def test_updated_site_name_is_reflected_in_public_seo_metadata(self):
         SiteSettings.objects.create(

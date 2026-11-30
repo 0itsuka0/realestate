@@ -116,10 +116,9 @@ def _is_direct_video_url(video_url):
     )
 
 
-def property_detail(request, pk, slug=None):
+def property_detail(request, pk, slug):
     # Public detail pages are available only for active property listings.
-    # Inactive records remain accessible to authorized staff through the admin,
-    # but public URLs (including legacy numeric URLs) return 404.
+    # Inactive records remain accessible to authorized staff through the admin.
     prop = get_object_or_404(
         Property.objects.filter(status=Property.STATUS_ACTIVE).prefetch_related(
             "images", "videos"
