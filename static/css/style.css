@@ -704,6 +704,14 @@ a.contact-value:hover { color: var(--brand); }
 .gallery-empty-icon{display:inline-flex;align-items:center;justify-content:center;width:58px;height:58px;margin-bottom:.2rem;border-radius:18px;background:var(--brand-light);color:var(--brand);font-size:1.8rem}
 .gallery-empty strong{color:var(--text);font-size:.9rem}
 .gallery-empty p{margin:0;font-size:.76rem}
+
+/* Keep property media visible while long descriptions are read on desktop. */
+@media (min-width: 992px) {
+    .detail-gallery-column > .gallery {
+        position: sticky;
+        top: 5rem;
+    }
+}
 .gallery-stage:fullscreen{width:100vw;height:100vh;max-width:none;max-height:none;min-height:0;aspect-ratio:auto;border-radius:0;background:#050609}
 .gallery-stage:fullscreen .gallery-item>img:not(.video-link-poster),.gallery-stage:fullscreen .gallery-item>video,.gallery-stage:fullscreen .gallery-item>iframe{object-fit:contain}
 @media(max-width:991.98px){.property-card-horizontal{min-height:198px}.property-card-horizontal .property-cover,.property-card-horizontal .property-cover-empty{min-height:198px}}
