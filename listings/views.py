@@ -117,9 +117,13 @@ def _is_direct_video_url(video_url):
 
 
 def property_detail(request, pk, slug=None):
-    # لینک مستقیم همه وضعیت‌ها را برای مشاهده آرشیو می‌پذیرد.
+    # Public detail pages are available only for active property listings.
+    # Inactive records remain accessible to authorized staff through the admin,
+    # but public URLs (including legacy numeric URLs) return 404.
     prop = get_object_or_404(
-        Property.objects.prefetch_related("images", "videos"),
+        Property.objects.filter(status=Property.STATUS_ACTIVE).prefetch_related(
+            "images", "videos"
+        ),
         pk=pk,
     )
 
@@ -193,7 +197,6 @@ def property_detail(request, pk, slug=None):
             "media_items": media_items,
             "canonical_url": canonical_url,
             "meta_description": _property_meta_description(prop),
-            "robots_noindex": prop.status != Property.STATUS_ACTIVE,
             "og_image_url": og_image_url,
             "property_json_ld": _json_ld(breadcrumb_data),
         },

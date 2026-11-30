@@ -5,7 +5,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
 
-from listings.models import Property, PropertyImage
+from listings.models import Property, PropertyImage, SiteSettings
 
 
 class SEOInfrastructureTests(TestCase):
@@ -88,14 +88,57 @@ class SEOInfrastructureTests(TestCase):
         self.assertContains(response, '"@type":"BreadcrumbList"')
         self.assertContains(response, f'content="http://testserver{reverse("listings:detail_slug", args=[self.property.pk, self.property.slug])}"')
 
-    def test_non_active_property_is_noindex_but_remains_accessible(self):
-        self.property.status = Property.STATUS_SOLD
-        self.property.save()
-        response = self.client.get(
-            reverse("listings:detail_slug", args=[self.property.pk, self.property.slug])
+    def test_inactive_properties_are_not_accessible_through_public_detail_urls(self):
+        inactive_statuses = (
+            Property.STATUS_SUSPENDED,
+            Property.STATUS_SOLD,
+            Property.STATUS_CANCELLED,
         )
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, '<meta name="robots" content="noindex,follow">')
+        for status in inactive_statuses:
+            with self.subTest(status=status):
+                self.property.status = status
+                self.property.save(update_fields=["status", "updated_at"])
+                response = self.client.get(
+                    reverse(
+                        "listings:detail_slug",
+                        args=[self.property.pk, self.property.slug],
+                    )
+                )
+                self.assertEqual(response.status_code, 404)
+
+    def test_legacy_numeric_url_does_not_expose_an_inactive_property(self):
+        self.property.status = Property.STATUS_SUSPENDED
+        self.property.save(update_fields=["status", "updated_at"])
+        response = self.client.get(
+            reverse("listings:detail", args=[self.property.pk])
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_updated_site_name_is_reflected_in_public_seo_metadata(self):
+        SiteSettings.objects.create(
+            site_name="نام تازهٔ مجموعه",
+            site_description="توضیح تازهٔ مجموعه",
+        )
+        home_response = self.client.get(reverse("listings:list"))
+        self.assertEqual(home_response.status_code, 200)
+        self.assertContains(home_response, "<title>نام تازهٔ مجموعه</title>")
+        self.assertContains(
+            home_response,
+            '<meta property="og:site_name" content="نام تازهٔ مجموعه">',
+        )
+        self.assertContains(home_response, '"name":"نام تازهٔ مجموعه"')
+
+        detail_response = self.client.get(
+            reverse(
+                "listings:detail_slug",
+                args=[self.property.pk, self.property.slug],
+            )
+        )
+        self.assertEqual(detail_response.status_code, 200)
+        self.assertContains(
+            detail_response,
+            f"<title>{self.property.title} — نام تازهٔ مجموعه</title>",
+        )
 
     def test_sitemap_contains_active_properties_but_not_sold_properties(self):
         sold = Property.objects.create(
