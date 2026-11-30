@@ -2,9 +2,10 @@ name: Django CI
 
 on:
   push:
-    branches: ["main", "maintenance/**"]
+    branches: ["main", "development", "maintenance/**"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "development"]
+  workflow_dispatch:
 
 jobs:
   checks:
