@@ -11,12 +11,6 @@
 {% block content %}
 <a href="{% url 'listings:list' %}" class="btn-ghost mb-3 d-inline-block">→ بازگشت به فهرست</a>
 
-{% if property.status != 'active' %}
-<div class="alert alert-warning">
-    این فایل در وضعیت «{{ property.get_status_display }}» است و در صفحهٔ اصلی نمایش داده نمی‌شود.
-</div>
-{% endif %}
-
 <div class="row g-3 detail-layout">
 
     <div class="col-12 col-lg-5 order-2 order-lg-1">

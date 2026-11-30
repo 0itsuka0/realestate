@@ -6,6 +6,25 @@ from django.core.validators import FileExtensionValidator
 from PIL import Image, UnidentifiedImageError
 
 
+# Per-file upload limits, independent of Django's in-memory upload threshold.
+MAX_IMAGE_UPLOAD_SIZE = 15 * 1024 * 1024
+MAX_VIDEO_UPLOAD_SIZE = 200 * 1024 * 1024
+
+
+def _validate_file_size(value, maximum_size, media_label):
+    """Reject oversized uploads before reading or decoding their contents."""
+    try:
+        file_size = value.size
+    except (AttributeError, OSError, ValueError):
+        return
+
+    if file_size > maximum_size:
+        maximum_megabytes = maximum_size // (1024 * 1024)
+        raise ValidationError(
+            f"حجم {media_label} نباید بیشتر از {maximum_megabytes} مگابایت باشد."
+        )
+
+
 IMAGE_FILE_EXTENSION_VALIDATOR = FileExtensionValidator(
     allowed_extensions=("jpg", "jpeg", "png", "webp", "gif"),
     message="فرمت تصویر باید یکی از JPG، PNG، WEBP یا GIF باشد.",
@@ -25,6 +44,7 @@ def validate_image_file(value):
     if not value:
         return
 
+    _validate_file_size(value, MAX_IMAGE_UPLOAD_SIZE, "تصویر")
     IMAGE_FILE_EXTENSION_VALIDATOR(value)
     file_object = getattr(value, "file", value)
     if not hasattr(file_object, "read"):
@@ -85,6 +105,7 @@ def validate_video_file(value):
     if not value:
         return
 
+    _validate_file_size(value, MAX_VIDEO_UPLOAD_SIZE, "ویدئو")
     VIDEO_FILE_EXTENSION_VALIDATOR(value)
     extension = Path(value.name).suffix.lower()
     header = _read_header(value)

@@ -195,9 +195,12 @@ class Property(models.Model):
         ]
 
     def save(self, *args, **kwargs):
-        # Keep the public URL stable once created; only generate a slug when absent.
-        if not self.slug:
-            self.slug = slugify(self.title, allow_unicode=True) or 'property'
+        # Keep the readable URL segment synchronized with the current property title.
+        update_fields = kwargs.get("update_fields")
+        if update_fields is None or "title" in update_fields:
+            self.slug = slugify(self.title, allow_unicode=True) or "property"
+            if update_fields is not None:
+                kwargs["update_fields"] = set(update_fields) | {"slug"}
         super().save(*args, **kwargs)
 
     def clean(self):

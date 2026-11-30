@@ -14,6 +14,12 @@ from listings.models import (
     ContactItem, Property, PropertyImage, PropertyVideo, SiteSettings, SocialLink, Ticket,
 )
 from listings.utils.dates import days_since, format_jalali_date
+from listings.validators import (
+    MAX_IMAGE_UPLOAD_SIZE,
+    MAX_VIDEO_UPLOAD_SIZE,
+    validate_image_file,
+    validate_video_file,
+)
 
 
 class PropertyDatabaseConstraintTests(TestCase):
@@ -617,6 +623,26 @@ class MediaValidationTests(TestCase):
         output = BytesIO()
         Image.new("RGB", (3, 3), (20, 80, 120)).save(output, format="JPEG")
         return SimpleUploadedFile(name, output.getvalue(), content_type="image/jpeg")
+
+    def test_image_upload_enforces_the_15_mib_limit(self):
+        from types import SimpleNamespace
+
+        oversized_upload = SimpleNamespace(
+            name="large.jpg",
+            size=MAX_IMAGE_UPLOAD_SIZE + 1,
+        )
+        with self.assertRaises(ValidationError):
+            validate_image_file(oversized_upload)
+
+    def test_video_upload_enforces_the_200_mib_limit(self):
+        from types import SimpleNamespace
+
+        oversized_upload = SimpleNamespace(
+            name="long-video.mp4",
+            size=MAX_VIDEO_UPLOAD_SIZE + 1,
+        )
+        with self.assertRaises(ValidationError):
+            validate_video_file(oversized_upload)
 
     def test_image_field_rejects_non_image_content_even_with_image_extension(self):
         upload = SimpleUploadedFile(
