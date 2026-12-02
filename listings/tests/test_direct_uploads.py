@@ -77,7 +77,7 @@ class DirectUploadTokenTests(TestCase):
                 field = DirectUploadFileField()
                 field.upload_kind = "site_logo"
                 field.allowed_user_id = 41
-                self.assertEqual(field.clean(token), "site/logo-123.jpg")
+                self.assertEqual(field.clean(token), "site/logo-123.webp")
 
     def test_token_cannot_be_used_for_another_admin_account(self):
         token = signing.dumps(
