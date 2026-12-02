@@ -59,12 +59,17 @@ class DirectUploadAdminMixin:
             and isinstance(db_field, django_models.FileField)
             and upload_kind
         ):
-            accept = "video/*" if upload_kind == "property_video" else "image/*"
+            is_image = UPLOAD_KINDS[upload_kind]["media_type"] == "image"
+            accept = "image/*" if is_image else "video/*"
+            upload_url_name = (
+                "admin_media_upload_image" if is_image else "admin_media_upload_intent"
+            )
             kwargs["form_class"] = DirectUploadFileField
             kwargs["widget"] = DirectUploadClearableFileInput(
                 attrs={
                     "data-upload-kind": upload_kind,
-                    "data-upload-url": reverse("admin_media_upload_intent"),
+                    "data-upload-mode": "server-image" if is_image else "direct-s3",
+                    "data-upload-url": reverse(upload_url_name),
                     "data-upload-max-bytes": str(UPLOAD_KINDS[upload_kind]["max_size"]),
                     "accept": accept,
                 }

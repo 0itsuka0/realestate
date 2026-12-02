@@ -49,6 +49,155 @@
         status.style.color = isError ? "#b42318" : "";
     }
 
+    function csrfTokenFor(input) {
+        var csrfField = input.form && input.form.elements.namedItem("csrfmiddlewaretoken");
+        return getCookie("csrftoken") || (csrfField && csrfField.value) || "";
+    }
+
+    function finishSuccess(input, message) {
+        activeUploads = Math.max(0, activeUploads - 1);
+        input.disabled = false;
+        setStatus(input, message, false);
+    }
+
+    function finishFailure(input, message) {
+        activeUploads = Math.max(0, activeUploads - 1);
+        input.disabled = false;
+        input.value = "";
+        failedInputs.add(input);
+        setStatus(input, message, true);
+    }
+
+    function uploadImageToServer(input, file, tokenField, uploadUrl) {
+        setStatus(input, "در حال ارسال تصویر به چابکان برای بهینه‌سازی…", false);
+        var request = new XMLHttpRequest();
+        request.open("POST", uploadUrl, true);
+        var csrfToken = csrfTokenFor(input);
+        if (csrfToken) request.setRequestHeader("X-CSRFToken", csrfToken);
+
+        var formData = new FormData();
+        formData.append("kind", input.getAttribute("data-upload-kind"));
+        formData.append("file", file, file.name);
+
+        request.upload.addEventListener("progress", function (event) {
+            if (!event.lengthComputable) return;
+            var percent = Math.round((event.loaded / event.total) * 100);
+            setStatus(input, "در حال ارسال تصویر به سرور… " + percent + "٪", false);
+        });
+
+        request.onload = function () {
+            if (request.status < 200 || request.status >= 300) {
+                var message = "بهینه‌سازی یا ذخیرهٔ تصویر در سرور ناموفق بود.";
+                try {
+                    var errorPayload = JSON.parse(request.responseText);
+                    if (errorPayload.error) message = errorPayload.error;
+                } catch (error) {
+                    // Keep the generic message when the server response is not JSON.
+                }
+                finishFailure(input, message);
+                return;
+            }
+
+            var response;
+            try {
+                response = JSON.parse(request.responseText);
+            } catch (error) {
+                finishFailure(input, "پاسخ سرور برای تصویر معتبر نیست.");
+                return;
+            }
+            if (!response.token) {
+                finishFailure(input, "شناسهٔ تصویر بهینه‌شده از سرور دریافت نشد.");
+                return;
+            }
+
+            tokenField.value = response.token;
+            input.value = "";
+            failedInputs.delete(input);
+            finishSuccess(input, "نسخهٔ WebP تصویر در آروان ذخیره شد.");
+        };
+
+        request.onerror = function () {
+            finishFailure(input, "ارتباط با چابکان برای پردازش تصویر برقرار نشد.");
+        };
+        request.onabort = function () {
+            finishFailure(input, "بارگذاری تصویر لغو شد.");
+        };
+        request.send(formData);
+    }
+
+    function uploadVideoDirectly(input, file, tokenField, uploadUrl) {
+        setStatus(input, "در حال دریافت مجوز بارگذاری ویدئو…", false);
+        var intentRequest = new XMLHttpRequest();
+        intentRequest.open("POST", uploadUrl, true);
+        intentRequest.setRequestHeader("Content-Type", "application/json");
+        var csrfToken = csrfTokenFor(input);
+        if (csrfToken) intentRequest.setRequestHeader("X-CSRFToken", csrfToken);
+
+        intentRequest.onload = function () {
+            if (intentRequest.status < 200 || intentRequest.status >= 300) {
+                finishFailure(input, "دریافت مجوز بارگذاری ویدئو از سرور ناموفق بود.");
+                return;
+            }
+
+            var intent;
+            try {
+                intent = JSON.parse(intentRequest.responseText);
+            } catch (error) {
+                finishFailure(input, "پاسخ سرور برای بارگذاری ویدئو معتبر نیست.");
+                return;
+            }
+
+            if (!intent.upload_url || !intent.token || !intent.upload_fields) {
+                finishFailure(input, "اطلاعات لازم برای بارگذاری ویدئو دریافت نشد.");
+                return;
+            }
+
+            setStatus(input, "در حال ارسال مستقیم ویدئو به آروان…", false);
+            var uploadRequest = new XMLHttpRequest();
+            uploadRequest.open("POST", intent.upload_url, true);
+            var formData = new FormData();
+            Object.keys(intent.upload_fields).forEach(function (fieldName) {
+                formData.append(fieldName, intent.upload_fields[fieldName]);
+            });
+            // S3-compatible form POST requires the file part to be last.
+            formData.append("file", file, file.name);
+
+            uploadRequest.upload.addEventListener("progress", function (event) {
+                if (!event.lengthComputable) return;
+                var percent = Math.round((event.loaded / event.total) * 100);
+                setStatus(input, "در حال بارگذاری مستقیم ویدئو… " + percent + "٪", false);
+            });
+
+            uploadRequest.onload = function () {
+                if (uploadRequest.status < 200 || uploadRequest.status >= 300) {
+                    finishFailure(input, "فضای ذخیره‌سازی آروان ویدئو را نپذیرفت.");
+                    return;
+                }
+                tokenField.value = intent.token;
+                input.value = "";
+                failedInputs.delete(input);
+                finishSuccess(input, "ویدئو با موفقیت در آروان بارگذاری شد.");
+            };
+
+            uploadRequest.onerror = function () {
+                finishFailure(input, "ارتباط مستقیم با آروان برقرار نشد؛ اتصال و CORS را بررسی کنید.");
+            };
+            uploadRequest.onabort = function () {
+                finishFailure(input, "بارگذاری ویدئو لغو شد.");
+            };
+            uploadRequest.send(formData);
+        };
+
+        intentRequest.onerror = function () {
+            finishFailure(input, "ارتباط با سرور برای دریافت مجوز بارگذاری ناموفق بود.");
+        };
+        intentRequest.send(JSON.stringify({
+            kind: input.getAttribute("data-upload-kind"),
+            name: file.name,
+            size: file.size
+        }));
+    }
+
     function uploadFile(input, file) {
         var tokenField = getTokenField(input);
         var uploadKind = input.getAttribute("data-upload-kind");
@@ -60,7 +209,7 @@
             : (isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES);
 
         if (!tokenField || !uploadUrl) {
-            setStatus(input, "تنظیمات بارگذاری مستقیم این فیلد کامل نیست.", true);
+            setStatus(input, "تنظیمات بارگذاری این فیلد کامل نیست.", true);
             failedInputs.add(input);
             return;
         }
@@ -78,96 +227,19 @@
             return;
         }
 
-        // Do not allow an older token to be submitted after a replacement upload fails.
+        // A new choice invalidates any older token before processing starts.
         tokenField.value = "";
         failedInputs.delete(input);
         activeUploads += 1;
         input.disabled = true;
-        setStatus(input, "در حال آماده‌سازی بارگذاری مستقیم…", false);
 
-        var intentRequest = new XMLHttpRequest();
-        intentRequest.open("POST", uploadUrl, true);
-        intentRequest.setRequestHeader("Content-Type", "application/json");
-        var csrfField = input.form && input.form.elements.namedItem("csrfmiddlewaretoken");
-        var csrfToken = getCookie("csrftoken") || (csrfField && csrfField.value) || "";
-        if (csrfToken) intentRequest.setRequestHeader("X-CSRFToken", csrfToken);
-
-        intentRequest.onload = function () {
-            if (intentRequest.status < 200 || intentRequest.status >= 300) {
-                finishFailure(input, "دریافت مجوز بارگذاری از سرور ناموفق بود.");
-                return;
-            }
-
-            var intent;
-            try {
-                intent = JSON.parse(intentRequest.responseText);
-            } catch (error) {
-                finishFailure(input, "پاسخ سرور برای بارگذاری معتبر نیست.");
-                return;
-            }
-
-            if (!intent.upload_url || !intent.token || !intent.upload_fields) {
-                finishFailure(input, "اطلاعات لازم برای بارگذاری از سرور دریافت نشد.");
-                return;
-            }
-
-            setStatus(input, "در حال ارسال مستقیم فایل به آروان…", false);
-            var uploadRequest = new XMLHttpRequest();
-            uploadRequest.open("POST", intent.upload_url, true);
-            var formData = new FormData();
-            Object.keys(intent.upload_fields).forEach(function (fieldName) {
-                formData.append(fieldName, intent.upload_fields[fieldName]);
-            });
-            // S3-compatible form POST requires the file part to be last.
-            formData.append("file", file, file.name);
-
-            uploadRequest.upload.addEventListener("progress", function (event) {
-                if (!event.lengthComputable) return;
-                var percent = Math.round((event.loaded / event.total) * 100);
-                setStatus(input, "در حال بارگذاری مستقیم… " + percent + "٪", false);
-            });
-
-            uploadRequest.onload = function () {
-                if (uploadRequest.status < 200 || uploadRequest.status >= 300) {
-                    finishFailure(input, "فضای ذخیره‌سازی آروان فایل را نپذیرفت.");
-                    return;
-                }
-                tokenField.value = intent.token;
-                input.value = "";
-                failedInputs.delete(input);
-                activeUploads = Math.max(0, activeUploads - 1);
-                input.disabled = false;
-                setStatus(input, "فایل با موفقیت در فضای آروان بارگذاری شد.", false);
-            };
-
-            uploadRequest.onerror = function () {
-                finishFailure(input, "ارتباط مستقیم با آروان برقرار نشد؛ اتصال و CORS را بررسی کنید.");
-            };
-            uploadRequest.onabort = function () {
-                finishFailure(input, "بارگذاری فایل لغو شد.");
-            };
-            uploadRequest.send(formData);
-        };
-
-        intentRequest.onerror = function () {
-            finishFailure(input, "ارتباط با سرور برای دریافت مجوز بارگذاری ناموفق بود.");
-        };
-        intentRequest.send(JSON.stringify({
-            kind: uploadKind,
-            name: file.name,
-            size: file.size
-        }));
-
-        function finishFailure(targetInput, message) {
-            activeUploads = Math.max(0, activeUploads - 1);
-            targetInput.disabled = false;
-            targetInput.value = "";
-            failedInputs.add(targetInput);
-            setStatus(targetInput, message, true);
+        if (input.getAttribute("data-upload-mode") === "server-image") {
+            uploadImageToServer(input, file, tokenField, uploadUrl);
+        } else {
+            uploadVideoDirectly(input, file, tokenField, uploadUrl);
         }
     }
 
-    // Delegation also supports additional inline rows created dynamically by Django admin.
     document.addEventListener("change", function (event) {
         var input = event.target;
         if (
