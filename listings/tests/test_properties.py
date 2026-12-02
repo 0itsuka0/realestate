@@ -635,7 +635,7 @@ class MediaValidationTests(TestCase):
         with self.assertRaises(ValidationError):
             validate_image_file(oversized_upload)
 
-    def test_video_upload_enforces_the_200_mib_limit(self):
+    def test_video_upload_enforces_the_50_mib_limit(self):
         from types import SimpleNamespace
 
         oversized_upload = SimpleNamespace(

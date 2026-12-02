@@ -8,7 +8,7 @@ from PIL import Image, UnidentifiedImageError
 
 # Per-file upload limits, independent of Django's in-memory upload threshold.
 MAX_IMAGE_UPLOAD_SIZE = 15 * 1024 * 1024
-MAX_VIDEO_UPLOAD_SIZE = 200 * 1024 * 1024
+MAX_VIDEO_UPLOAD_SIZE = 50 * 1024 * 1024
 
 
 def _validate_file_size(value, maximum_size, media_label):
