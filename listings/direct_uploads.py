@@ -52,30 +52,35 @@ UPLOAD_KINDS = {
         "max_size": MAX_IMAGE_UPLOAD_SIZE,
         "content_types": _IMAGE_TYPES,
         "media_type": "image",
+        "model": "propertyimage",
     },
     "property_video": {
         "prefix": "properties/videos",
         "max_size": MAX_VIDEO_UPLOAD_SIZE,
         "content_types": _VIDEO_TYPES,
         "media_type": "video",
+        "model": "propertyvideo",
     },
     "video_poster": {
         "prefix": "properties/video_posters",
         "max_size": MAX_IMAGE_UPLOAD_SIZE,
         "content_types": _IMAGE_TYPES,
         "media_type": "image",
+        "model": "propertyvideo",
     },
     "site_logo": {
         "prefix": "site",
         "max_size": MAX_IMAGE_UPLOAD_SIZE,
         "content_types": _IMAGE_TYPES,
         "media_type": "image",
+        "model": "sitesettings",
     },
     "site_banner": {
         "prefix": "site/banners",
         "max_size": MAX_IMAGE_UPLOAD_SIZE,
         "content_types": _IMAGE_TYPES,
         "media_type": "image",
+        "model": "sitesettings",
     },
 }
 
@@ -138,7 +143,7 @@ def _validate_uploaded_object(payload, expected_kind, expected_user_id=None):
         or not key.startswith(spec["prefix"] + "/")
         or not expected_content_type
         or payload.get("content_type") != expected_content_type
-        or not isinstance(expected_size, int)
+        or type(expected_size) is not int
         or expected_size < 1
         or expected_size > spec["max_size"]
     ):
@@ -248,8 +253,21 @@ class DirectUploadClearableFileInput(ClearableFileInput):
         return super().value_from_datadict(data, files, name)
 
 
+class DirectUploadModelForm(forms.ModelForm):
+    """Avoid re-running S3-backed FileField validators during model clean."""
+
+    def _get_validation_exclusions(self):
+        exclude = super()._get_validation_exclusions()
+        exclude.update(
+            name
+            for name, field in self.fields.items()
+            if isinstance(field, DirectUploadFileField)
+        )
+        return exclude
+
+
 class DirectUploadFileField(forms.FileField):
-    """Accept a verified remote object key or fall back to a normal uploaded file."""
+    """Accept only a verified S3 object key when direct uploads are enabled."""
 
     upload_kind = None
     allowed_user_id = None
@@ -263,12 +281,21 @@ class DirectUploadFileField(forms.FileField):
                 expected_kind=self.upload_kind,
                 expected_user_id=self.allowed_user_id,
             )
+        if data is False:
+            return super().clean(data, initial)
+        if not data and initial:
+            # Keep existing media without downloading it just to revalidate it.
+            return initial
+        if data:
+            raise ValidationError(
+                "برای جلوگیری از عبور فایل از هاست، باید بارگذاری مستقیم به آروان کامل شود."
+            )
         return super().clean(data, initial)
 
 
 @require_POST
 def create_direct_upload_intent(request):
-    """Issue a short-lived, content-type-bound S3 PUT URL to an authorized admin."""
+    """Issue a short-lived, size-limited S3 POST form to an authorized admin."""
     if not settings.DIRECT_MEDIA_UPLOADS_ENABLED:
         return HttpResponseNotFound()
 
@@ -284,12 +311,11 @@ def create_direct_upload_intent(request):
     if not spec:
         return JsonResponse({"error": "نوع فایل پشتیبانی نمی‌شود."}, status=400)
 
-    if kind in {"property_image", "property_video", "video_poster"}:
-        allowed = request.user.has_perm("listings.add_property") or request.user.has_perm(
-            "listings.change_property"
-        )
-    else:
-        allowed = request.user.has_perm("listings.change_sitesettings")
+    model_name = spec["model"]
+    allowed = any(
+        request.user.has_perm(f"listings.{action}_{model_name}")
+        for action in ("add", "change")
+    )
 
     if not allowed:
         return JsonResponse({"error": "اجازهٔ بارگذاری این فایل را ندارید."}, status=403)

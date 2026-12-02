@@ -1,6 +1,9 @@
 (function () {
     "use strict";
 
+    if (window.__realEstateDirectS3UploadInitialized) return;
+    window.__realEstateDirectS3UploadInitialized = true;
+
     var MAX_IMAGE_BYTES = 15 * 1024 * 1024;
     var MAX_VIDEO_BYTES = 50 * 1024 * 1024;
     var activeUploads = 0;
@@ -51,7 +54,10 @@
         var uploadKind = input.getAttribute("data-upload-kind");
         var uploadUrl = input.getAttribute("data-upload-url");
         var isVideo = uploadKind === "property_video";
-        var limit = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
+        var configuredLimit = Number(input.getAttribute("data-upload-max-bytes"));
+        var limit = configuredLimit > 0
+            ? configuredLimit
+            : (isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES);
 
         if (!tokenField || !uploadUrl) {
             setStatus(input, "تنظیمات بارگذاری مستقیم این فیلد کامل نیست.", true);
@@ -82,7 +88,8 @@
         var intentRequest = new XMLHttpRequest();
         intentRequest.open("POST", uploadUrl, true);
         intentRequest.setRequestHeader("Content-Type", "application/json");
-        var csrfToken = getCookie("csrftoken");
+        var csrfField = input.form && input.form.elements.namedItem("csrfmiddlewaretoken");
+        var csrfToken = getCookie("csrftoken") || (csrfField && csrfField.value) || "";
         if (csrfToken) intentRequest.setRequestHeader("X-CSRFToken", csrfToken);
 
         intentRequest.onload = function () {
@@ -112,7 +119,7 @@
                 formData.append(fieldName, intent.upload_fields[fieldName]);
             });
             // S3-compatible form POST requires the file part to be last.
-            formData.append("file", file);
+            formData.append("file", file, file.name);
 
             uploadRequest.upload.addEventListener("progress", function (event) {
                 if (!event.lengthComputable) return;
@@ -154,6 +161,7 @@
         function finishFailure(targetInput, message) {
             activeUploads = Math.max(0, activeUploads - 1);
             targetInput.disabled = false;
+            targetInput.value = "";
             failedInputs.add(targetInput);
             setStatus(targetInput, message, true);
         }

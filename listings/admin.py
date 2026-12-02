@@ -27,6 +27,8 @@ from .admin_site import admin_site
 from .direct_uploads import (
     DirectUploadClearableFileInput,
     DirectUploadFileField,
+    DirectUploadModelForm,
+    UPLOAD_KINDS,
     upload_kind_for_field,
 )
 from .utils.dates import format_jalali_date
@@ -40,6 +42,8 @@ except admin.sites.NotRegistered:
 
 class DirectUploadAdminMixin:
     """Enable browser-to-Arvan uploads for supported admin FileFields."""
+
+    form = DirectUploadModelForm
 
     class Media:
         js = ("listings/js/direct_s3_upload.js",)
@@ -61,6 +65,7 @@ class DirectUploadAdminMixin:
                 attrs={
                     "data-upload-kind": upload_kind,
                     "data-upload-url": reverse("admin_media_upload_intent"),
+                    "data-upload-max-bytes": str(UPLOAD_KINDS[upload_kind]["max_size"]),
                     "accept": accept,
                 }
             )

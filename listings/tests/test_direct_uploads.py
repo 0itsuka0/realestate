@@ -6,6 +6,8 @@ from PIL import Image
 from django.contrib.auth.models import User
 from django.core import signing
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.contrib.auth.models import Permission
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -26,6 +28,14 @@ class DirectUploadWidgetTests(TestCase):
             "image",
         )
         self.assertEqual(value, "signed-token")
+
+
+class DirectUploadFileFieldTests(TestCase):
+    def test_regular_upload_is_rejected_when_direct_upload_is_enabled(self):
+        field = DirectUploadFileField(required=False)
+        field.upload_kind = "site_logo"
+        with self.assertRaises(ValidationError):
+            field.clean(SimpleUploadedFile("logo.jpg", b"not-uploaded-directly"))
 
 
 class DirectUploadTokenTests(TestCase):
@@ -129,11 +139,10 @@ class DirectUploadIntentViewTests(TestCase):
         self.client.force_login(self.owner)
 
     def test_upload_intent_returns_a_short_lived_presigned_post_form(self):
-        fake_client = type(
-            "FakeS3Client",
-            (),
-            {
-                "generate_presigned_post": lambda self, Bucket, Key, Fields, Conditions, ExpiresIn: {
+        class FakeS3Client:
+            def generate_presigned_post(self, Bucket, Key, Fields, Conditions, ExpiresIn):
+                self.conditions = Conditions
+                return {
                     "url": "https://s3.example.test/presigned",
                     "fields": {
                         "key": Key,
@@ -143,8 +152,8 @@ class DirectUploadIntentViewTests(TestCase):
                         "x-amz-signature": "signed-signature",
                     },
                 }
-            },
-        )()
+
+        fake_client = FakeS3Client()
         with override_settings(
             DIRECT_MEDIA_UPLOADS_ENABLED=True,
             AWS_STORAGE_BUCKET_NAME="property-media",
@@ -170,6 +179,12 @@ class DirectUploadIntentViewTests(TestCase):
         self.assertEqual(payload["upload_fields"]["acl"], "public-read")
         self.assertTrue(payload["token"])
         self.assertEqual(payload["expires_in"], 600)
+        self.assertIn(
+            ["content-length-range", 1, 50 * 1024 * 1024 + 64 * 1024],
+            fake_client.conditions,
+        )
+        self.assertIn({"Content-Type": "video/mp4"}, fake_client.conditions)
+        self.assertIn({"acl": "public-read"}, fake_client.conditions)
 
     def test_staff_user_without_property_permission_cannot_get_upload_policy(self):
         manager = User.objects.create_user(
@@ -191,6 +206,37 @@ class DirectUploadIntentViewTests(TestCase):
                     ),
                     content_type="application/json",
                 )
+        self.assertEqual(response.status_code, 403)
+        get_client.assert_not_called()
+
+    def test_property_permission_alone_does_not_grant_property_image_upload(self):
+        manager = User.objects.create_user(
+            username="property-only-manager",
+            password="test-password-for-property-only-manager",
+            is_staff=True,
+        )
+        property_permission = Permission.objects.get(
+            codename="change_property",
+            content_type__app_label="listings",
+            content_type__model="property",
+        )
+        manager.user_permissions.add(property_permission)
+        self.client.force_login(manager)
+
+        with override_settings(DIRECT_MEDIA_UPLOADS_ENABLED=True):
+            with patch("listings.direct_uploads.get_s3_client") as get_client:
+                response = self.client.post(
+                    reverse("admin_media_upload_intent"),
+                    data=json.dumps(
+                        {
+                            "kind": "property_image",
+                            "name": "photo.jpg",
+                            "size": 1024,
+                        }
+                    ),
+                    content_type="application/json",
+                )
+
         self.assertEqual(response.status_code, 403)
         get_client.assert_not_called()
 
