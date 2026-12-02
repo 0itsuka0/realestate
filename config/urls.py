@@ -4,6 +4,7 @@ from django.conf import settings
 from django.conf.urls.static import static
 from listings.admin_site import admin_site
 from listings.views import owner_account, robots_txt
+from listings.direct_uploads import create_direct_upload_intent
 from listings.sitemaps import PropertySitemap, StaticSitemap
 
 sitemaps = {
@@ -12,6 +13,11 @@ sitemaps = {
 }
 
 urlpatterns = [
+    path(
+        'admin/media-upload/intent/',
+        admin_site.admin_view(create_direct_upload_intent),
+        name='admin_media_upload_intent',
+    ),
     path('admin/account/', owner_account, name='owner_account'),
     path('admin/', admin_site.urls),
     path('sitemap.xml', sitemap, {'sitemaps': sitemaps}, name='sitemap'),
