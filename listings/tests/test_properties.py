@@ -94,6 +94,24 @@ class PropertyModelTests(TestCase):
         with self.assertRaises(ValidationError):
             prop.full_clean()
 
+class PropertyImageDisplayTests(SimpleTestCase):
+    def test_primary_image_is_used_when_no_legacy_derivative_exists(self):
+        image = PropertyImage(image="properties/images/house.webp")
+
+        self.assertEqual(image.display_image.name, "properties/images/house.webp")
+
+    def test_legacy_optimized_image_is_preferred_when_present(self):
+        image = PropertyImage(
+            image="properties/images/house.jpg",
+            optimized_image="properties/optimized/house.webp",
+        )
+
+        self.assertEqual(
+            image.display_image.name,
+            "properties/optimized/house.webp",
+        )
+
+
 class PropertyListViewTests(TestCase):
     @classmethod
     def setUpTestData(cls):
