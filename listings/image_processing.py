@@ -1,3 +1,4 @@
+from io import BytesIO
 from pathlib import Path
 
 from django.core.exceptions import ValidationError
@@ -46,7 +47,7 @@ def optimize_image_upload(uploaded_file):
                     "تصویر متحرک بیش از ۲۰۰ فریم دارد و قابل بارگذاری نیست."
                 )
 
-            output = ContentFile(b"")
+            output = BytesIO()
             if frame_count > 1:
                 loop = original.info.get("loop", 0)
                 default_duration = original.info.get("duration", 100)
