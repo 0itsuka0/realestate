@@ -1,3 +1,4 @@
+import builtins
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
@@ -283,7 +284,7 @@ class PropertyImage(models.Model):
 
         super().save(*args, **kwargs)
 
-    @property
+    @builtins.property
     def display_image(self):
         # Keep displaying an older derivative if one exists; new uploads store
         # only their optimized WebP in the primary image field.
