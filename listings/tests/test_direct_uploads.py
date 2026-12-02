@@ -42,18 +42,19 @@ class DirectUploadTokenTests(TestCase):
     @staticmethod
     def make_image_bytes():
         buffer = BytesIO()
-        Image.new("RGB", (4, 4), (30, 90, 150)).save(buffer, format="JPEG")
+        Image.new("RGB", (4, 4), (30, 90, 150)).save(buffer, format="WEBP")
         return buffer.getvalue()
 
     def test_signed_image_upload_is_verified_and_returns_only_its_object_key(self):
         image_bytes = self.make_image_bytes()
         payload = {
             "bucket": "property-media",
-            "key": "site/logo-123.jpg",
+            "key": "site/logo-123.webp",
             "size": len(image_bytes),
-            "content_type": "image/jpeg",
+            "content_type": "image/webp",
             "kind": "site_logo",
             "user_id": 41,
+            "optimized_by": "django-webp-v1",
         }
         token = signing.dumps(payload, salt=UPLOAD_TOKEN_SALT)
         client = type(
@@ -62,9 +63,9 @@ class DirectUploadTokenTests(TestCase):
             {
                 "head_object": lambda self, **kwargs: {
                     "ContentLength": len(image_bytes),
-                    "ContentType": "image/jpeg",
+                    "ContentType": "image/webp",
+                    "Metadata": {"optimized-by": "django-webp-v1"},
                 },
-                "get_object": lambda self, **kwargs: {"Body": BytesIO(image_bytes)},
             },
         )()
 
@@ -286,3 +287,99 @@ class DirectUploadIntentViewTests(TestCase):
                 content_type="application/json",
             )
         self.assertEqual(response.status_code, 404)
+
+
+class OptimizedImageUploadTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_superuser(
+            username="optimized-image-owner",
+            email="optimized-image-owner@example.com",
+            password="test-password-for-optimized-image-owner",
+        )
+        self.client.force_login(self.owner)
+
+    @staticmethod
+    def make_upload(name="house-photo.png"):
+        output = BytesIO()
+        Image.new("RGB", (2400, 1600), (80, 120, 160)).save(output, format="PNG")
+        return SimpleUploadedFile(name, output.getvalue(), content_type="image/png")
+
+    def test_original_is_sent_to_server_and_only_webp_is_written_to_arvan(self):
+        class FakeS3Client:
+            uploaded = None
+
+            def put_object(self, **kwargs):
+                self.uploaded = kwargs
+
+            def head_object(self, Bucket, Key):
+                return {
+                    "ContentLength": len(self.uploaded["Body"]),
+                    "ContentType": self.uploaded["ContentType"],
+                    "Metadata": self.uploaded["Metadata"],
+                }
+
+        fake_client = FakeS3Client()
+        with override_settings(
+            DIRECT_MEDIA_UPLOADS_ENABLED=True,
+            AWS_STORAGE_BUCKET_NAME="property-media",
+            AWS_DEFAULT_ACL="public-read",
+        ):
+            with patch("listings.direct_uploads.get_s3_client", return_value=fake_client):
+                response = self.client.post(
+                    reverse("admin_media_upload_image"),
+                    data={"kind": "site_logo", "file": self.make_upload()},
+                )
+
+        self.assertEqual(response.status_code, 200)
+        stored_object = fake_client.uploaded
+        self.assertIsNotNone(stored_object)
+        self.assertTrue(stored_object["Key"].endswith(".webp"))
+        self.assertEqual(stored_object["ContentType"], "image/webp")
+        self.assertEqual(stored_object["ACL"], "public-read")
+        self.assertEqual(stored_object["Metadata"]["optimized-by"], "django-webp-v1")
+        with Image.open(BytesIO(stored_object["Body"])) as optimized:
+            self.assertEqual(optimized.format, "WEBP")
+            self.assertLessEqual(max(optimized.size), 1920)
+
+        with override_settings(
+            DIRECT_MEDIA_UPLOADS_ENABLED=True,
+            AWS_STORAGE_BUCKET_NAME="property-media",
+        ):
+            with patch("listings.direct_uploads.get_s3_client", return_value=fake_client):
+                verified_key = validate_direct_upload_token(
+                    response.json()["token"],
+                    expected_kind="site_logo",
+                    expected_user_id=self.owner.pk,
+                )
+        self.assertEqual(verified_key, stored_object["Key"])
+
+    def test_user_without_image_model_permission_cannot_upload_to_arvan(self):
+        manager = User.objects.create_user(
+            username="image-without-permission",
+            password="test-password-for-image-without-permission",
+            is_staff=True,
+        )
+        self.client.force_login(manager)
+        with override_settings(DIRECT_MEDIA_UPLOADS_ENABLED=True):
+            with patch("listings.direct_uploads.get_s3_client") as get_client:
+                response = self.client.post(
+                    reverse("admin_media_upload_image"),
+                    data={"kind": "property_image", "file": self.make_upload()},
+                )
+        self.assertEqual(response.status_code, 403)
+        get_client.assert_not_called()
+
+    def test_presigned_browser_upload_route_rejects_images(self):
+        with override_settings(DIRECT_MEDIA_UPLOADS_ENABLED=True):
+            with patch("listings.direct_uploads.get_s3_client") as get_client:
+                response = self.client.post(
+                    reverse("admin_media_upload_intent"),
+                    data=json.dumps({
+                        "kind": "site_logo",
+                        "name": "logo.png",
+                        "size": 1024,
+                    }),
+                    content_type="application/json",
+                )
+        self.assertEqual(response.status_code, 400)
+        get_client.assert_not_called()
