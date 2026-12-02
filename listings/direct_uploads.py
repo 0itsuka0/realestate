@@ -11,16 +11,15 @@ from django import forms
 from django.conf import settings
 from django.core import signing
 from django.core.exceptions import ImproperlyConfigured, ValidationError
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.forms.widgets import ClearableFileInput
 from django.http import HttpResponseNotFound, JsonResponse
 from django.utils.html import format_html
 from django.views.decorators.http import require_POST
 
+from .image_processing import optimize_image_upload
 from .validators import (
     MAX_IMAGE_UPLOAD_SIZE,
     MAX_VIDEO_UPLOAD_SIZE,
-    validate_image_file,
     validate_video_file,
 )
 
@@ -29,6 +28,7 @@ logger = logging.getLogger(__name__)
 UPLOAD_TOKEN_SALT = "listings.direct-media-upload"
 UPLOAD_TOKEN_MAX_AGE_SECONDS = 15 * 60
 UPLOAD_URL_TTL_SECONDS = 10 * 60
+IMAGE_OPTIMIZATION_METADATA_VALUE = "django-webp-v1"
 
 _IMAGE_TYPES = {
     ".jpg": "image/jpeg",
@@ -158,17 +158,15 @@ def _validate_uploaded_object(payload, expected_kind, expected_user_id=None):
             raise ValidationError("اندازه یا نوع فایل با اطلاعات بارگذاری مطابقت ندارد.")
 
         if spec["media_type"] == "image":
-            response = client.get_object(Bucket=bucket, Key=key)
-            try:
-                file_bytes = response["Body"].read(spec["max_size"] + 1)
-            finally:
-                response["Body"].close()
-            upload = SimpleUploadedFile(
-                f"direct-upload{extension}",
-                file_bytes,
-                content_type=expected_content_type,
-            )
-            validate_image_file(upload)
+            object_metadata = metadata.get("Metadata") or {}
+            if (
+                payload.get("optimized_by") != IMAGE_OPTIMIZATION_METADATA_VALUE
+                or object_metadata.get("optimized-by")
+                != IMAGE_OPTIMIZATION_METADATA_VALUE
+            ):
+                raise ValidationError(
+                    "تصویر باید ابتدا روی سرور به WebP بهینه شده باشد."
+                )
         else:
             response = client.get_object(
                 Bucket=bucket,
@@ -294,6 +292,81 @@ class DirectUploadFileField(forms.FileField):
 
 
 @require_POST
+def create_optimized_image_upload(request):
+    """
+    Receive the original image on Chabokan, optimize it there, and store only
+    the resulting WebP object in Arvan. The original is never sent to Arvan.
+    """
+    if not settings.DIRECT_MEDIA_UPLOADS_ENABLED:
+        return HttpResponseNotFound()
+
+    kind = request.POST.get("kind", "")
+    spec = UPLOAD_KINDS.get(kind)
+    if not spec or spec["media_type"] != "image":
+        return JsonResponse({"error": "نوع تصویر پشتیبانی نمی‌شود."}, status=400)
+
+    model_name = spec["model"]
+    allowed = any(
+        request.user.has_perm(f"listings.{action}_{model_name}")
+        for action in ("add", "change")
+    )
+    if not allowed:
+        return JsonResponse({"error": "اجازهٔ بارگذاری این تصویر را ندارید."}, status=403)
+
+    uploaded_file = request.FILES.get("file")
+    if not uploaded_file:
+        return JsonResponse({"error": "فایل تصویر دریافت نشد."}, status=400)
+
+    try:
+        optimized_file = optimize_image_upload(uploaded_file)
+        image_bytes = optimized_file.read()
+    except ValidationError as exc:
+        return JsonResponse({"error": " ".join(exc.messages)}, status=400)
+
+    if not image_bytes or len(image_bytes) > spec["max_size"]:
+        return JsonResponse(
+            {"error": "حجم تصویر بهینه‌شده از سقف ۱۵ مگابایت بیشتر است."},
+            status=400,
+        )
+
+    bucket = settings.AWS_STORAGE_BUCKET_NAME
+    key = f"{spec['prefix']}/{uuid4().hex}.webp"
+    put_arguments = {
+        "Bucket": bucket,
+        "Key": key,
+        "Body": image_bytes,
+        "ContentType": "image/webp",
+        "CacheControl": "public, max-age=31536000, immutable",
+        "Metadata": {"optimized-by": IMAGE_OPTIMIZATION_METADATA_VALUE},
+    }
+    if settings.AWS_DEFAULT_ACL:
+        put_arguments["ACL"] = settings.AWS_DEFAULT_ACL
+
+    try:
+        get_s3_client().put_object(**put_arguments)
+    except (BotoCoreError, ClientError, OSError, ValueError) as exc:
+        logger.exception("Could not store optimized image in Arvan: %s", exc)
+        return JsonResponse(
+            {"error": "ذخیرهٔ تصویر بهینه‌شده در آروان ناموفق بود."},
+            status=502,
+        )
+
+    token = signing.dumps(
+        {
+            "bucket": bucket,
+            "key": key,
+            "size": len(image_bytes),
+            "content_type": "image/webp",
+            "kind": kind,
+            "user_id": request.user.pk,
+            "optimized_by": IMAGE_OPTIMIZATION_METADATA_VALUE,
+        },
+        salt=UPLOAD_TOKEN_SALT,
+    )
+    return JsonResponse({"token": token, "size": len(image_bytes)})
+
+
+@require_POST
 def create_direct_upload_intent(request):
     """Issue a short-lived, size-limited S3 POST form to an authorized admin."""
     if not settings.DIRECT_MEDIA_UPLOADS_ENABLED:
@@ -319,6 +392,11 @@ def create_direct_upload_intent(request):
 
     if not allowed:
         return JsonResponse({"error": "اجازهٔ بارگذاری این فایل را ندارید."}, status=403)
+    if spec["media_type"] != "video":
+        return JsonResponse(
+            {"error": "تصاویر باید از مسیر بهینه‌سازی روی سرور بارگذاری شوند."},
+            status=400,
+        )
 
     raw_name = data.get("name", "")
     name = str(raw_name).replace("\\", "/").rsplit("/", 1)[-1]
