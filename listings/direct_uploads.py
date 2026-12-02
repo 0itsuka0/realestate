@@ -120,7 +120,7 @@ def get_s3_client():
 
 
 def _validate_uploaded_object(payload, expected_kind, expected_user_id=None):
-    """Verify a completed direct upload before storing its object key in a FileField."""
+    """Verify a server-optimized image or a completed direct video upload."""
     if not isinstance(payload, dict) or payload.get("kind") != expected_kind:
         raise ValidationError("نشانی بارگذاری با نوع این فایل مطابقت ندارد.")
 
@@ -228,7 +228,7 @@ def validate_direct_upload_token(token, expected_kind, expected_user_id=None):
 
 
 class DirectUploadClearableFileInput(ClearableFileInput):
-    """Keep normal Django upload fallback while adding a signed-upload token."""
+    """Add a signed token field for server-processed images and direct video uploads."""
 
     def __init__(self, attrs=None, **kwargs):
         attrs = dict(attrs or {})
@@ -265,7 +265,7 @@ class DirectUploadModelForm(forms.ModelForm):
 
 
 class DirectUploadFileField(forms.FileField):
-    """Accept only a verified S3 object key when direct uploads are enabled."""
+    """Accept only a server-verified object key when media uploads use Arvan."""
 
     upload_kind = None
     allowed_user_id = None
@@ -286,7 +286,7 @@ class DirectUploadFileField(forms.FileField):
             return initial
         if data:
             raise ValidationError(
-                "برای جلوگیری از عبور فایل از هاست، باید بارگذاری مستقیم به آروان کامل شود."
+                "برای ثبت این فایل، بارگذاری امن آن از مسیر پنل مدیریت را کامل کنید."
             )
         return super().clean(data, initial)
 
@@ -368,7 +368,7 @@ def create_optimized_image_upload(request):
 
 @require_POST
 def create_direct_upload_intent(request):
-    """Issue a short-lived, size-limited S3 POST form to an authorized admin."""
+    """Issue a short-lived, size-limited S3 POST form for an authorized video upload."""
     if not settings.DIRECT_MEDIA_UPLOADS_ENABLED:
         return HttpResponseNotFound()
 

@@ -41,7 +41,7 @@ except admin.sites.NotRegistered:
 
 
 class DirectUploadAdminMixin:
-    """Enable browser-to-Arvan uploads for supported admin FileFields."""
+    """Route images through server optimization and videos directly to Arvan."""
 
     form = DirectUploadModelForm
 
