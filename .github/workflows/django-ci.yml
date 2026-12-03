@@ -27,6 +27,10 @@ jobs:
           pip install -r requirements-dev.txt
       - name: Django system checks
         run: python manage.py check
+      - name: Validate Chabokan static output path
+        env:
+          DJANGO_STATIC_ROOT: /tmp/realestate-staticfiles
+        run: python manage.py check
       - name: Production security configuration checks
         env:
           DJANGO_DEBUG: "False"
