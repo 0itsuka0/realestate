@@ -37,15 +37,17 @@ python manage.py collectstatic --noinput
 
 ### مسیرهای پایدار و Static
 
-در پنل سرویس، یک **Permanent Path** بسازید و مسیر Mount واقعی آن را بردارید. مقدار `DJANGO_PERSISTENT_ROOT` باید دقیقاً همان مسیر Mount شده باشد؛ برای مثال فقط اگر پنل واقعاً مسیر `/app/persistent` را نشان داد، همین مقدار را تنظیم کنید.
+قابلیت **Permanent Path** در پنل چابکان به‌صورت پیش‌فرض پنهان است و طبق مستندات چابکان پس از اولین استقرار از طریق CLI در منوی سرویس ظاهر می‌شود. در نتیجه، ترتیب این بخش چنین است: ابتدا پس از آماده‌شدن نسخهٔ قابل انتشار و متغیرهای حداقلی Production، اولین Deploy را از شاخهٔ `main` انجام می‌دهیم؛ سپس منوی مسیرهای دائمی فعال می‌شود و یک مسیر دائمی می‌سازیم.
 
-`DJANGO_STATIC_ROOT` را با مسیر Static مورد انتظار تنظیم وب‌سرور چابکان هماهنگ کنید. تنظیم نمونهٔ رایج در پیکربندی Nginx این پروژه:
+مسیر Mount واقعی را از پنل بردارید. مقدار `DJANGO_PERSISTENT_ROOT` باید دقیقاً همان مسیر Mount شده باشد؛ برای مثال فقط اگر پنل واقعاً مسیر `/app/persistent` را نشان داد، همین مقدار را تنظیم کنید. چون در اولین Deploy هنوز مسیر دائمی متصل نشده است، دیتابیس اولیه‌ای که در مسیر عادی ساخته می‌شود آزمایشی و موقت خواهد بود؛ پس از اتصال Permanent Path، اجرای مجدد Migrationها دیتابیس خالی Production را در مسیر دائمی ایجاد می‌کند. هیچ دیتابیس یا فایل آزمایشی فعلی را منتقل نمی‌کنیم.
+
+مسیر فایل‌های منبع Static در این پروژه `/app/static` است؛ بنابراین خروجی `collectstatic` نباید در همان مسیر نوشته شود. مقدار Production را جداگانه تنظیم کنید:
 
 ```text
-DJANGO_STATIC_ROOT=/app/static
+DJANGO_STATIC_ROOT=/app/staticfiles
 ```
 
-این مقدار را با Alias موجود در تنظیم Nginx سرویس خود تطبیق دهید؛ اگر Alias در سرویس شما مسیر دیگری است، همین متغیر باید با آن منطبق شود. فایل‌های Media در حالت S3 از مسیر Nginx چابکان ارائه نمی‌شوند.
+فایل `nginx.conf` موجود در ریشهٔ مخزن نیز مسیر `/static/` را به `/app/staticfiles/` متصل می‌کند و سقف درخواست را برای دریافت تصویر ۱۵ مگابایتی روی ۲۰ مگابایت می‌گذارد. این فایل باید همراه پروژه Deploy شود. مسیر `/app/static` فقط منبع فایل‌های CSS، JavaScript و فونت‌ها باقی می‌ماند؛ مسیر `/app/staticfiles` مقصد تولیدشدهٔ `collectstatic` است. این جداسازی برای جلوگیری از خطای Django با شناسهٔ `staticfiles.E002` ضروری است. فایل‌های Media در حالت S3 از مسیر Nginx چابکان ارائه نمی‌شوند.
 
 ## ۳. آماده‌سازی Bucket در آروان
 
@@ -116,7 +118,9 @@ AWS_DEFAULT_ACL=public-read
 AWS_QUERYSTRING_AUTH=False
 AWS_S3_CUSTOM_DOMAIN=<media.example.ir>
 
-DJANGO_SECURE_SSL_REDIRECT=True
+# Chabokan edge already redirects HTTP to HTTPS; keep Django redirect off
+# until X-Forwarded-Proto behavior has been verified for this service.
+DJANGO_SECURE_SSL_REDIRECT=False
 DJANGO_SECURE_HSTS_SECONDS=0
 DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS=False
 DJANGO_SECURE_HSTS_PRELOAD=False
@@ -125,7 +129,7 @@ DJANGO_SECURE_HSTS_PRELOAD=False
 نکات:
 
 - اگر دامنهٔ اصلی فقط یکی است، همان را در `DJANGO_ALLOWED_HOSTS` و `DJANGO_CSRF_TRUSTED_ORIGINS` وارد کنید. مقدار `ALLOWED_HOSTS` نام میزبان بدون scheme است؛ مقدار CSRF origin باید با `https://` باشد.
-- `DJANGO_TRUST_X_FORWARDED_PROTO` را فقط وقتی `True` کنید که مستندات/پشتیبانی چابکان تأیید کند Proxy مورد اعتماد مقدار `X-Forwarded-Proto` را بازنویسی می‌کند.
+- چون انتقال HTTP به HTTPS در لایهٔ دامنهٔ چابکان فعال شده است، در شروع `DJANGO_SECURE_SSL_REDIRECT=False` می‌ماند تا در صورت نامشخص بودن هدر Proxy حلقهٔ Redirect ایجاد نشود. `DJANGO_TRUST_X_FORWARDED_PROTO` را فقط پس از تأیید رفتار واقعی `X-Forwarded-Proto` در سرویس چابکان فعال کنید؛ این هدر بر تشخیص HTTPS توسط Django و تولید URLهای canonical و Sitemap اثر دارد. این موضوع باید پس از اولین Deploy با بررسی خروجی واقعی سایت تأیید شود.
 - HSTS فعلاً صفر است. پس از اطمینان از HTTPS کامل و پایدار روی همهٔ دامنه‌های لازم، می‌توان HSTS را جداگانه فعال کرد.
 - مقادیر Access Key، Secret Key و `DJANGO_SECRET_KEY` را در Git، فایل `.env.example` یا کد منبع ثبت نکنید.
 - حالت محلی همچنان `filesystem` است و برای راه‌اندازی محلی نیاز به کلید آروان ندارد.
@@ -173,7 +177,7 @@ Workflow استقرار در `.github/workflows/chabokan-deploy.yml` فقط پس
 - در همان بخش، یک Repository Secret با نام `CHABOKAN_TOKEN` بسازید و API Token چابکان را در آن قرار دهید.
 - پس از آن فقط Merge/Push تأییدشده به `main` که CI آن موفق شده باشد Deploy را آغاز می‌کند.
 
-تا زمانی که دامنه، متغیرهای Production، Permanent Path، Bucket و CORS تنظیم و با Deploy دستی آزمایش نشده‌اند، مقدار `CHABOKAN_AUTO_DEPLOY` را تنظیم نکنید یا آن را `false` نگه دارید.
+تا زمانی که دامنه، متغیرهای Production، Permanent Path، Bucket، CORS و اولین Deploy دستی آزمایش نشده‌اند، مقدار `CHABOKAN_AUTO_DEPLOY` را تنظیم نکنید یا آن را `false` نگه دارید. اولین فایل Workflow استقرار پس از Merge شدن به شاخهٔ پیش‌فرض `main` قابلیت اجرا از طریق `workflow_run` را خواهد داشت؛ این Workflow فقط پس از CI موفق برای Push به `main`، آخرین SHA آزمایش‌شده را Deploy می‌کند. Push به `development` هیچ‌گاه به Production Deploy نمی‌شود.
 
 ## ۹. چک‌لیست پیش از عمومی‌کردن سایت
 
