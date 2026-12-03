@@ -5,7 +5,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
 
-from listings.models import Property, PropertyImage, SiteSettings
+from listings.models import Property, PropertyImage, PropertyVideo, SiteSettings
 
 
 class SEOInfrastructureTests(TestCase):
@@ -187,7 +187,7 @@ class PropertyImageOptimizationTests(TestCase):
                 if field and field.name:
                     field.storage.delete(field.name)
 
-    def test_upload_creates_webp_derivative_and_preserves_original(self):
+    def test_upload_is_optimized_before_the_original_reaches_storage(self):
         source = BytesIO()
         Image.new("RGB", (2400, 1600), (120, 160, 200)).save(source, format="PNG")
         upload = SimpleUploadedFile(
@@ -203,15 +203,43 @@ class PropertyImageOptimizationTests(TestCase):
         )
         self.uploaded_image.refresh_from_db()
 
-        self.assertTrue(self.uploaded_image.image.name.endswith(".png"))
-        self.assertTrue(self.uploaded_image.optimized_image.name.endswith(".webp"))
+        self.assertTrue(self.uploaded_image.image.name.endswith(".webp"))
+        self.assertFalse(self.uploaded_image.optimized_image)
         self.assertEqual(
             self.uploaded_image.display_image.name,
-            self.uploaded_image.optimized_image.name,
+            self.uploaded_image.image.name,
         )
         self.assertTrue(self.uploaded_image.image.storage.exists(self.uploaded_image.image.name))
 
-        with self.uploaded_image.optimized_image.open("rb") as optimized_file:
+        with self.uploaded_image.image.open("rb") as optimized_file:
             with Image.open(optimized_file) as optimized:
                 self.assertEqual(optimized.format, "WEBP")
                 self.assertLessEqual(max(optimized.size), 1920)
+
+    def test_site_branding_and_video_posters_are_optimized_before_storage(self):
+        def make_upload(name):
+            output = BytesIO()
+            Image.new("RGB", (900, 600), (90, 140, 180)).save(output, format="PNG")
+            return SimpleUploadedFile(name, output.getvalue(), content_type="image/png")
+
+        site = SiteSettings.objects.create(site_name="مجموعهٔ آزمایشی")
+        site.logo = make_upload("logo.png")
+        site.banner_image = make_upload("banner.png")
+        site.save()
+        video = PropertyVideo.objects.create(
+            property=self.property,
+            video_url="https://example.com/tour",
+            poster=make_upload("poster.png"),
+        )
+
+        try:
+            self.assertTrue(site.logo.name.endswith(".webp"))
+            self.assertTrue(site.banner_image.name.endswith(".webp"))
+            self.assertTrue(video.poster.name.endswith(".webp"))
+            for image_field in (site.logo, site.banner_image, video.poster):
+                with image_field.open("rb") as stored_image:
+                    with Image.open(stored_image) as optimized:
+                        self.assertEqual(optimized.format, "WEBP")
+        finally:
+            for image_field in (site.logo, site.banner_image, video.poster):
+                image_field.storage.delete(image_field.name)

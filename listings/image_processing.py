@@ -1,0 +1,118 @@
+from io import BytesIO
+from pathlib import Path
+
+from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
+from PIL import Image, ImageOps, UnidentifiedImageError
+
+from .validators import validate_image_file
+
+
+MAX_IMAGE_DIMENSION = 1920
+MAX_ANIMATED_IMAGE_FRAMES = 200
+WEBP_QUALITY = 82
+
+
+def _prepare_frame(frame, frame_info):
+    """Resize and normalize one frame while preserving transparency."""
+    frame = ImageOps.exif_transpose(frame)
+    frame.thumbnail(
+        (MAX_IMAGE_DIMENSION, MAX_IMAGE_DIMENSION),
+        Image.Resampling.LANCZOS,
+    )
+    has_alpha = "A" in frame.getbands() or frame_info.get("transparency") is not None
+    return frame.convert("RGBA" if has_alpha else "RGB")
+
+
+def optimize_image_upload(uploaded_file):
+    """
+    Validate and convert an incoming image to WebP before it reaches storage.
+
+    The caller must pass the original uploaded file, not a stored remote FileField.
+    Animated images are retained as animated WebP, with a bounded frame count.
+    """
+    if not uploaded_file:
+        return None
+
+    validate_image_file(uploaded_file)
+    file_object = getattr(uploaded_file, "file", uploaded_file)
+    original_name = Path(getattr(uploaded_file, "name", "image")).name
+
+    try:
+        file_object.seek(0)
+        with Image.open(file_object) as original:
+            frame_count = getattr(original, "n_frames", 1)
+            if frame_count > MAX_ANIMATED_IMAGE_FRAMES:
+                raise ValidationError(
+                    "تصویر متحرک بیش از ۲۰۰ فریم دارد و قابل بارگذاری نیست."
+                )
+
+            output = BytesIO()
+            if frame_count > 1:
+                loop = original.info.get("loop", 0)
+                default_duration = original.info.get("duration", 100)
+                frames = []
+                durations = []
+
+                for frame_index in range(frame_count):
+                    original.seek(frame_index)
+                    frame_info = dict(original.info)
+                    frame = _prepare_frame(original.copy(), frame_info)
+                    frames.append(frame)
+                    try:
+                        duration = int(frame_info.get("duration", default_duration))
+                    except (TypeError, ValueError):
+                        duration = 100
+                    durations.append(max(20, duration))
+
+                frames[0].save(
+                    output,
+                    format="WEBP",
+                    save_all=True,
+                    append_images=frames[1:],
+                    duration=durations,
+                    loop=loop,
+                    quality=WEBP_QUALITY,
+                    method=6,
+                )
+            else:
+                frame = _prepare_frame(original.copy(), dict(original.info))
+                frame.save(
+                    output,
+                    format="WEBP",
+                    quality=WEBP_QUALITY,
+                    method=6,
+                )
+
+            image_bytes = output.getvalue()
+    except ValidationError:
+        raise
+    except (
+        UnidentifiedImageError,
+        OSError,
+        ValueError,
+        TypeError,
+        Image.DecompressionBombError,
+    ) as exc:
+        raise ValidationError("بهینه‌سازی تصویر انجام نشد؛ فایل تصویر معتبر نیست.") from exc
+    finally:
+        try:
+            file_object.seek(0)
+        except (AttributeError, OSError, ValueError):
+            pass
+
+    return ContentFile(image_bytes, name=f"{Path(original_name).stem}.webp")
+
+
+def optimize_model_image(instance, field_name, update_fields=None):
+    """Optimize a new, not-yet-stored model image without reading stored objects."""
+    if update_fields is not None and field_name not in update_fields:
+        return False
+
+    image_field = getattr(instance, field_name)
+    if not image_field or getattr(image_field, "_committed", True):
+        return False
+
+    optimized_file = optimize_image_upload(image_field)
+    setattr(instance, field_name, optimized_file)
+    return True

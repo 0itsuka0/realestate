@@ -1,6 +1,8 @@
 from datetime import timedelta
 
 from django.contrib import admin
+from django.conf import settings
+from django.db import models as django_models
 from django.db.models import Prefetch
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
@@ -22,6 +24,13 @@ from .models import (
     SiteSettings, ContactItem, SocialLink, Ticket, ContactPage,
 )
 from .admin_site import admin_site
+from .direct_uploads import (
+    DirectUploadClearableFileInput,
+    DirectUploadFileField,
+    DirectUploadModelForm,
+    UPLOAD_KINDS,
+    upload_kind_for_field,
+)
 from .utils.dates import format_jalali_date
 
 # ---------- حذف کامل گروه‌ها ----------
@@ -31,7 +40,49 @@ except admin.sites.NotRegistered:
     pass
 
 
-class AdminModelAdmin(AdminMessageMixin, admin.ModelAdmin):
+class DirectUploadAdminMixin:
+    """Route images through server optimization and videos directly to Arvan."""
+
+    form = DirectUploadModelForm
+
+    class Media:
+        js = ("listings/js/direct_s3_upload.js",)
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        upload_kind = (
+            upload_kind_for_field(db_field)
+            if isinstance(db_field, django_models.FileField)
+            else None
+        )
+        if (
+            settings.DIRECT_MEDIA_UPLOADS_ENABLED
+            and isinstance(db_field, django_models.FileField)
+            and upload_kind
+        ):
+            is_image = UPLOAD_KINDS[upload_kind]["media_type"] == "image"
+            accept = "image/*" if is_image else "video/*"
+            upload_url_name = (
+                "admin_media_upload_image" if is_image else "admin_media_upload_intent"
+            )
+            kwargs["form_class"] = DirectUploadFileField
+            kwargs["widget"] = DirectUploadClearableFileInput(
+                attrs={
+                    "data-upload-kind": upload_kind,
+                    "data-upload-mode": "server-image" if is_image else "direct-s3",
+                    "data-upload-url": reverse(upload_url_name),
+                    "data-upload-max-bytes": str(UPLOAD_KINDS[upload_kind]["max_size"]),
+                    "accept": accept,
+                }
+            )
+            formfield = super().formfield_for_dbfield(db_field, request, **kwargs)
+            if formfield is not None:
+                formfield.upload_kind = upload_kind
+                formfield.allowed_user_id = request.user.pk
+            return formfield
+        return super().formfield_for_dbfield(db_field, request, **kwargs)
+
+
+class AdminModelAdmin(AdminMessageMixin, DirectUploadAdminMixin, admin.ModelAdmin):
     """Base admin class that scopes feedback messages to the admin UI."""
 
 
@@ -41,13 +92,13 @@ class AdminCSSMixin(AdminModelAdmin):
 
 
 # ---------- فایل ملکی ----------
-class PropertyImageInline(admin.TabularInline):
+class PropertyImageInline(DirectUploadAdminMixin, admin.TabularInline):
     model = PropertyImage
     extra = 3
     fields = ('image', 'caption', 'order')
 
 
-class PropertyVideoInline(admin.TabularInline):
+class PropertyVideoInline(DirectUploadAdminMixin, admin.TabularInline):
     model = PropertyVideo
     extra = 1
     fields = ('video_file', 'video_url', 'poster', 'title', 'order')
@@ -131,7 +182,7 @@ class PropertyAdmin(AdminModelAdmin):
         return formfield
 
     class Media:
-        js = ('listings/js/property_admin.js',)
+        js = ('listings/js/property_admin.js', 'listings/js/direct_s3_upload.js')
 
 
 # ---------- تنظیمات سایت ----------

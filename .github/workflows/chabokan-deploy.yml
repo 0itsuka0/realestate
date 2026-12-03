@@ -1,0 +1,81 @@
+name: Chabokan Deploy
+
+on:
+  workflow_run:
+    workflows: ["Django CI"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chabokan-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy production to Chabokan
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      vars.CHABOKAN_AUTO_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the exact commit tested by Django CI
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - name: Check that the tested commit is still the latest main
+        id: freshness
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          latest_main_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          if [[ "${latest_main_sha}" == "${TESTED_SHA}" ]]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "A newer main commit exists; this deployment will be skipped."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Node.js for Chabokan CLI
+        if: steps.freshness.outputs.deploy == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Chabokan CLI
+        if: steps.freshness.outputs.deploy == 'true'
+        run: npm install --global @chabokan.net/cli@0.9.1
+
+      - name: Deploy the tested main commit
+        if: steps.freshness.outputs.deploy == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+          CHABOKAN_TOKEN: ${{ secrets.CHABOKAN_TOKEN }}
+          CHABOKAN_SERVICE: ${{ vars.CHABOKAN_SERVICE }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          latest_main_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          if [[ "${latest_main_sha}" != "${TESTED_SHA}" ]]; then
+            echo "A newer main commit appeared before deployment; skipping."
+            exit 0
+          fi
+          if [[ -z "${CHABOKAN_TOKEN}" ]]; then
+            echo "CHABOKAN_TOKEN secret is not configured." >&2
+            exit 1
+          fi
+          if [[ -z "${CHABOKAN_SERVICE}" ]]; then
+            echo "CHABOKAN_SERVICE variable is not configured." >&2
+            exit 1
+          fi
+          chabok login -t "${CHABOKAN_TOKEN}"
+          chabok deploy --service "${CHABOKAN_SERVICE}"

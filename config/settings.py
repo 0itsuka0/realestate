@@ -125,13 +125,37 @@ USE_TZ = True
 # فایل‌های استاتیک و رسانه
 STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
-STATIC_ROOT = BASE_DIR / "staticfiles"
+static_root_setting = os.environ.get("DJANGO_STATIC_ROOT", "").strip()
+STATIC_ROOT = (
+    Path(static_root_setting).expanduser()
+    if static_root_setting
+    else BASE_DIR / "staticfiles"
+)
+if not STATIC_ROOT.is_absolute():
+    STATIC_ROOT = BASE_DIR / STATIC_ROOT
+STATIC_ROOT = STATIC_ROOT.resolve()
 
-MEDIA_URL = "/media/"
+MEDIA_URL = os.environ.get("DJANGO_MEDIA_URL", "/media/")
 
-# File storage is configurable without changing model fields. The default is
-# local FileSystemStorage; an S3-compatible backend can be selected later by
-# setting DJANGO_DEFAULT_STORAGE_BACKEND and its JSON OPTIONS.
+# Local uploads remain the default for development. Production can switch the
+# default FileField storage to Arvan's S3-compatible Object Storage without
+# changing the models or their existing upload_to paths.
+MEDIA_STORAGE_BACKEND = os.environ.get(
+    "DJANGO_MEDIA_STORAGE_BACKEND", "filesystem"
+).strip().lower()
+if MEDIA_STORAGE_BACKEND not in {"filesystem", "s3"}:
+    raise ImproperlyConfigured(
+        "DJANGO_MEDIA_STORAGE_BACKEND must be either 'filesystem' or 's3'."
+    )
+
+DIRECT_MEDIA_UPLOADS_ENABLED = env_bool(
+    "DJANGO_DIRECT_MEDIA_UPLOADS", MEDIA_STORAGE_BACKEND == "s3"
+)
+if DIRECT_MEDIA_UPLOADS_ENABLED and MEDIA_STORAGE_BACKEND != "s3":
+    raise ImproperlyConfigured(
+        "Direct browser uploads require DJANGO_MEDIA_STORAGE_BACKEND=s3."
+    )
+
 try:
     default_storage_options = json.loads(
         os.environ.get("DJANGO_DEFAULT_STORAGE_OPTIONS", "{}")
@@ -144,6 +168,66 @@ except json.JSONDecodeError as exc:
 if not isinstance(default_storage_options, dict):
     raise ImproperlyConfigured(
         "DJANGO_DEFAULT_STORAGE_OPTIONS must be a JSON object."
+    )
+
+AWS_STORAGE_BUCKET_NAME = os.environ.get("AWS_STORAGE_BUCKET_NAME", "").strip()
+AWS_S3_ENDPOINT_URL = os.environ.get("AWS_S3_ENDPOINT_URL", "").strip()
+AWS_S3_REGION_NAME = os.environ.get("AWS_S3_REGION_NAME", "").strip()
+AWS_ACCESS_KEY_ID = os.environ.get("AWS_ACCESS_KEY_ID", "").strip()
+AWS_SECRET_ACCESS_KEY = os.environ.get("AWS_SECRET_ACCESS_KEY", "").strip()
+AWS_S3_ADDRESSING_STYLE = os.environ.get(
+    "AWS_S3_ADDRESSING_STYLE", "path"
+).strip()
+AWS_S3_SIGNATURE_VERSION = "s3v4"
+AWS_DEFAULT_ACL = os.environ.get("AWS_DEFAULT_ACL", "public-read").strip() or None
+AWS_QUERYSTRING_AUTH = env_bool("AWS_QUERYSTRING_AUTH", False)
+AWS_S3_CUSTOM_DOMAIN = os.environ.get("AWS_S3_CUSTOM_DOMAIN", "").strip() or None
+AWS_S3_FILE_OVERWRITE = False
+AWS_S3_OBJECT_PARAMETERS = {
+    "CacheControl": "public, max-age=31536000, immutable",
+}
+
+if MEDIA_STORAGE_BACKEND == "s3":
+    required_s3_settings = {
+        "AWS_STORAGE_BUCKET_NAME": AWS_STORAGE_BUCKET_NAME,
+        "AWS_S3_ENDPOINT_URL": AWS_S3_ENDPOINT_URL,
+        "AWS_S3_REGION_NAME": AWS_S3_REGION_NAME,
+        "AWS_ACCESS_KEY_ID": AWS_ACCESS_KEY_ID,
+        "AWS_SECRET_ACCESS_KEY": AWS_SECRET_ACCESS_KEY,
+    }
+    missing_s3_settings = [
+        name for name, value in required_s3_settings.items() if not value
+    ]
+    if missing_s3_settings:
+        raise ImproperlyConfigured(
+            "Arvan S3 storage is enabled but these settings are missing: "
+            + ", ".join(missing_s3_settings)
+        )
+    if AWS_S3_ADDRESSING_STYLE not in {"path", "virtual"}:
+        raise ImproperlyConfigured(
+            "AWS_S3_ADDRESSING_STYLE must be either 'path' or 'virtual'."
+        )
+
+    default_storage_backend = "storages.backends.s3.S3Storage"
+    default_storage_options = {
+        "bucket_name": AWS_STORAGE_BUCKET_NAME,
+        "endpoint_url": AWS_S3_ENDPOINT_URL,
+        "region_name": AWS_S3_REGION_NAME,
+        "access_key": AWS_ACCESS_KEY_ID,
+        "secret_key": AWS_SECRET_ACCESS_KEY,
+        "addressing_style": AWS_S3_ADDRESSING_STYLE,
+        "signature_version": AWS_S3_SIGNATURE_VERSION,
+        "default_acl": AWS_DEFAULT_ACL,
+        "querystring_auth": AWS_QUERYSTRING_AUTH,
+        "custom_domain": AWS_S3_CUSTOM_DOMAIN,
+        "url_protocol": "https:",
+        "file_overwrite": AWS_S3_FILE_OVERWRITE,
+        "object_parameters": AWS_S3_OBJECT_PARAMETERS,
+    }
+else:
+    default_storage_backend = os.environ.get(
+        "DJANGO_DEFAULT_STORAGE_BACKEND",
+        "django.core.files.storage.FileSystemStorage",
     )
 
 try:
@@ -177,10 +261,7 @@ if CONTACT_SUBMISSION_LIMIT < 1 or CONTACT_SUBMISSION_WINDOW_SECONDS < 1:
 
 STORAGES = {
     "default": {
-        "BACKEND": os.environ.get(
-            "DJANGO_DEFAULT_STORAGE_BACKEND",
-            "django.core.files.storage.FileSystemStorage",
-        ),
+        "BACKEND": default_storage_backend,
         "OPTIONS": default_storage_options,
     },
     "staticfiles": {
@@ -204,6 +285,12 @@ CSRF_COOKIE_SECURE = not DEBUG
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
 X_FRAME_OPTIONS = "DENY"
+USE_X_FORWARDED_HOST = env_bool("DJANGO_USE_X_FORWARDED_HOST", False)
+
+# Enable only when the hosting provider's trusted reverse proxy overwrites
+# X-Forwarded-Proto before forwarding requests to Django.
+if env_bool("DJANGO_TRUST_X_FORWARDED_PROTO", False):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 # فعال‌سازی Redirect و HSTS فقط پس از اطمینان از پیکربندی صحیح HTTPS در سرور.
 SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", False)
