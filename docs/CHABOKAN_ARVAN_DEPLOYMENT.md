@@ -126,8 +126,8 @@ AWS_QUERYSTRING_AUTH=False
 # بدون CDN یا دامنهٔ رسانه؛ این مقدار باید خالی بماند.
 AWS_S3_CUSTOM_DOMAIN=
 
-# Chabokan edge already redirects HTTP to HTTPS; keep Django redirect off
-# until X-Forwarded-Proto behavior has been verified for this service.
+# Chabokan Edge redirects public HTTP to HTTPS; app Nginx sets
+# X-Forwarded-Proto=https for the trusted local Gunicorn hop.
 DJANGO_SECURE_SSL_REDIRECT=False
 DJANGO_SECURE_HSTS_SECONDS=0
 DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS=False
@@ -137,7 +137,7 @@ DJANGO_SECURE_HSTS_PRELOAD=False
 نکات:
 
 - اگر دامنهٔ اصلی فقط یکی است، همان را در `DJANGO_ALLOWED_HOSTS` و `DJANGO_CSRF_TRUSTED_ORIGINS` وارد کنید. مقدار `ALLOWED_HOSTS` نام میزبان بدون scheme است؛ مقدار CSRF origin باید با `https://` باشد.
-- چون انتقال HTTP به HTTPS در لایهٔ دامنهٔ چابکان فعال شده است، در شروع `DJANGO_SECURE_SSL_REDIRECT=False` می‌ماند تا در صورت نامشخص بودن هدر Proxy حلقهٔ Redirect ایجاد نشود. `DJANGO_TRUST_X_FORWARDED_PROTO` را فقط پس از تأیید رفتار واقعی `X-Forwarded-Proto` در سرویس چابکان فعال کنید؛ این هدر بر تشخیص HTTPS توسط Django و تولید URLهای canonical و Sitemap اثر دارد. این موضوع باید پس از اولین Deploy با بررسی خروجی واقعی سایت تأیید شود.
+- انتقال عمومی HTTP به HTTPS در Edge چابکان انجام می‌شود و Nginx برنامه هنگام ارسال درخواست به Gunicorn مقدار `X-Forwarded-Proto=https` را خودش تنظیم می‌کند. در این معماری `DJANGO_TRUST_X_FORWARDED_PROTO` را فعال نکنید؛ Gunicorn از هدر تنظیم‌شده توسط Nginx محلی برای تشخیص scheme درخواست WSGI استفاده می‌کند و لازم نیست Django مستقیماً هدر ورودی را قابل‌اعتماد بداند. `DJANGO_SECURE_SSL_REDIRECT=False` باقی می‌ماند تا Redirect تکراری یا حلقه ایجاد نشود.
 - HSTS فعلاً صفر است. پس از اطمینان از HTTPS کامل و پایدار روی همهٔ دامنه‌های لازم، می‌توان HSTS را جداگانه فعال کرد.
 - مقادیر Access Key، Secret Key و `DJANGO_SECRET_KEY` را در Git، فایل `.env.example` یا کد منبع ثبت نکنید.
 - حالت محلی همچنان `filesystem` است و برای راه‌اندازی محلی نیاز به کلید آروان ندارد.
