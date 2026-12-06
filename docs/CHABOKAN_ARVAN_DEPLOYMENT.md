@@ -47,7 +47,13 @@ python manage.py collectstatic --noinput
 DJANGO_STATIC_ROOT=/app/staticfiles
 ```
 
-فایل `nginx.conf` موجود در ریشهٔ مخزن نیز مسیر `/static/` را به `/app/staticfiles/` متصل می‌کند و سقف درخواست را برای دریافت تصویر ۱۵ مگابایتی روی ۲۰ مگابایت می‌گذارد. این فایل باید همراه پروژه Deploy شود. مسیر `/app/static` فقط منبع فایل‌های CSS، JavaScript و فونت‌ها باقی می‌ماند؛ مسیر `/app/staticfiles` مقصد تولیدشدهٔ `collectstatic` است. این جداسازی برای جلوگیری از خطای Django با شناسهٔ `staticfiles.E002` ضروری است. فایل‌های Media در حالت S3 از مسیر Nginx چابکان ارائه نمی‌شوند.
+فایل `nginx.conf` موجود در ریشهٔ مخزن باید همراه پروژه Deploy شود. این فایل مسیر `/static/` را به `/app/staticfiles/` متصل می‌کند و سقف درخواست را برای دریافت تصویر ۱۵ مگابایتی روی ۲۰ مگابایت می‌گذارد. مسیر `/app/static` فقط منبع فایل‌های CSS، JavaScript و فونت‌ها باقی می‌ماند؛ مسیر `/app/staticfiles` مقصد تولیدشدهٔ `collectstatic` است. این جداسازی برای جلوگیری از خطای Django با شناسهٔ `staticfiles.E002` ضروری است. فایل‌های Media در حالت S3 از مسیر Nginx چابکان ارائه نمی‌شوند.
+
+**انتقال پروتکل اصلی درخواست:** Nginx داخل کانتینر روی HTTP/80 کار می‌کند؛ بنابراین `$scheme` در این لایه همیشه پروتکل اتصال داخلی Edge به Nginx را نشان می‌دهد، نه پروتکل بازدیدکننده. در بررسی زندهٔ دامنه، هر دو میزبان `iranianamlakk.ir` و `www.iranianamlakk.ir` برای درخواست HTTP پاسخ `301` به HTTPS می‌دهند و میزبان بدون `www` نیز به میزبان اصلی `www` هدایت می‌شود. در نتیجه، تمام درخواست‌های عمومی مورد استفادهٔ سایت باید پس از پایان TLS در Edge و با مقصد HTTPS به سرویس برسند؛ اتصال Edge به Nginx داخل کانتینر همچنان HTTP است.
+
+برای تولید درست URLهای مطلق در Django، فایل `nginx.conf` مقدار `X-Forwarded-Proto` را هنگام ارسال درخواست به Gunicorn صریحاً روی `https` تنظیم می‌کند. عمداً از `$http_x_forwarded_proto` یا هدر خام دریافتی از درخواست کاربر استفاده نمی‌شود؛ بنابراین کاربر نمی‌تواند با ارسال مقدار جعلی این هدر، پروتکل مورد اعتماد برنامه را تغییر دهد. برای Host از `$host` استفاده می‌شود و نباید آن را با `$http_host` خام جایگزین کرد.
+
+این تنظیم بر معماری فعلی تکیه دارد: درخواست عمومی از طریق Edge چابکان وارد می‌شود و Edge پیش از رسیدن HTTP عمومی به برنامه، آن را به HTTPS هدایت می‌کند. بنابراین نباید مسیر ورودی عمومی دیگری را مستقیماً به Nginx برنامه وصل کرد که این اجبار HTTPS را دور بزند. Gunicorn هدر تنظیم‌شده توسط Nginx محلی را از مبدأ مورد اعتماد خود دریافت می‌کند و آن را به‌عنوان scheme درخواست WSGI تشخیص می‌دهد؛ در تنظیم فعلی نیازی به فعال‌کردن `DJANGO_TRUST_X_FORWARDED_PROTO` نیست. مقدار `DJANGO_SECURE_SSL_REDIRECT=False` و HSTS صفر فعلاً حفظ می‌شوند تا از ایجاد حلقهٔ انتقال جلوگیری شود و HSTS فقط پس از تکمیل بررسی HTTPS به‌صورت جداگانه ارزیابی شود.
 
 ## ۳. آماده‌سازی Bucket در آروان
 
@@ -120,8 +126,8 @@ AWS_QUERYSTRING_AUTH=False
 # بدون CDN یا دامنهٔ رسانه؛ این مقدار باید خالی بماند.
 AWS_S3_CUSTOM_DOMAIN=
 
-# Chabokan edge already redirects HTTP to HTTPS; keep Django redirect off
-# until X-Forwarded-Proto behavior has been verified for this service.
+# Chabokan Edge redirects public HTTP to HTTPS; app Nginx sets
+# X-Forwarded-Proto=https for the trusted local Gunicorn hop.
 DJANGO_SECURE_SSL_REDIRECT=False
 DJANGO_SECURE_HSTS_SECONDS=0
 DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS=False
@@ -131,7 +137,7 @@ DJANGO_SECURE_HSTS_PRELOAD=False
 نکات:
 
 - اگر دامنهٔ اصلی فقط یکی است، همان را در `DJANGO_ALLOWED_HOSTS` و `DJANGO_CSRF_TRUSTED_ORIGINS` وارد کنید. مقدار `ALLOWED_HOSTS` نام میزبان بدون scheme است؛ مقدار CSRF origin باید با `https://` باشد.
-- چون انتقال HTTP به HTTPS در لایهٔ دامنهٔ چابکان فعال شده است، در شروع `DJANGO_SECURE_SSL_REDIRECT=False` می‌ماند تا در صورت نامشخص بودن هدر Proxy حلقهٔ Redirect ایجاد نشود. `DJANGO_TRUST_X_FORWARDED_PROTO` را فقط پس از تأیید رفتار واقعی `X-Forwarded-Proto` در سرویس چابکان فعال کنید؛ این هدر بر تشخیص HTTPS توسط Django و تولید URLهای canonical و Sitemap اثر دارد. این موضوع باید پس از اولین Deploy با بررسی خروجی واقعی سایت تأیید شود.
+- انتقال عمومی HTTP به HTTPS در Edge چابکان انجام می‌شود و Nginx برنامه هنگام ارسال درخواست به Gunicorn مقدار `X-Forwarded-Proto=https` را خودش تنظیم می‌کند. در این معماری `DJANGO_TRUST_X_FORWARDED_PROTO` را فعال نکنید؛ Gunicorn از هدر تنظیم‌شده توسط Nginx محلی برای تشخیص scheme درخواست WSGI استفاده می‌کند و لازم نیست Django مستقیماً هدر ورودی را قابل‌اعتماد بداند. `DJANGO_SECURE_SSL_REDIRECT=False` باقی می‌ماند تا Redirect تکراری یا حلقه ایجاد نشود.
 - HSTS فعلاً صفر است. پس از اطمینان از HTTPS کامل و پایدار روی همهٔ دامنه‌های لازم، می‌توان HSTS را جداگانه فعال کرد.
 - مقادیر Access Key، Secret Key و `DJANGO_SECRET_KEY` را در Git، فایل `.env.example` یا کد منبع ثبت نکنید.
 - حالت محلی همچنان `filesystem` است و برای راه‌اندازی محلی نیاز به کلید آروان ندارد.
