@@ -25,14 +25,23 @@ jobs:
             echo "persistent/.gitkeep must be included in Git."
             exit 1
           fi
-          git check-ignore -q persistent/database/db.sqlite3
-          git check-ignore -q persistent/media/deployment-check.webp
+          mkdir -p persistent/database persistent/media
+          touch persistent/database/db.sqlite3 persistent/media/deployment-check.webp
+          if ! git check-ignore -q persistent/database/db.sqlite3; then
+            echo "The local SQLite database must stay out of Git."
+            exit 1
+          fi
+          if ! git check-ignore -q persistent/media/deployment-check.webp; then
+            echo "Runtime media under persistent/ must stay out of Git."
+            exit 1
+          fi
+          rm -f persistent/database/db.sqlite3 persistent/media/deployment-check.webp
           grep -Fxq '/persistent/*' .chabokignore
           grep -Fxq '!/persistent/.gitkeep' .chabokignore
           grep -Fxq '.env' .chabokignore
           grep -Fxq '!.env.example' .chabokignore
           sh -n chabokan-start.sh
-          if grep -q -- '--reload' chabokan-start.sh; then
+          if sed '/^[[:space:]]*#/d' chabokan-start.sh | grep -Eq '(^|[[:space:]])--reload([[:space:]]|$)'; then
             echo "Production Gunicorn command must not enable --reload."
             exit 1
           fi
