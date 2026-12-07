@@ -83,24 +83,55 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-# Store the SQLite database and uploaded files outside the deployable source tree.
-# On Chabokan, configure this directory as a Permanent Path. If the platform
-# mounts persistent storage elsewhere, set DJANGO_PERSISTENT_ROOT to that path.
+# Keep production data outside the application source tree. Chabokan deploys
+# replace files under /app, so a production Permanent Path must not be a child of BASE_DIR.
 persistent_root_setting = os.environ.get("DJANGO_PERSISTENT_ROOT", "").strip()
-PERSISTENT_ROOT = (
-    Path(persistent_root_setting).expanduser()
-    if persistent_root_setting
-    else BASE_DIR / "persistent"
-)
+if not persistent_root_setting:
+    if not DEBUG:
+        raise ImproperlyConfigured(
+            "DJANGO_PERSISTENT_ROOT must be set in production to an absolute "
+            "Chabokan Permanent Path outside the application source directory."
+        )
+    PERSISTENT_ROOT = BASE_DIR / "persistent"
+else:
+    PERSISTENT_ROOT = Path(persistent_root_setting).expanduser()
+
 if not PERSISTENT_ROOT.is_absolute():
+    if not DEBUG:
+        raise ImproperlyConfigured(
+            "DJANGO_PERSISTENT_ROOT must be an absolute path in production."
+        )
     PERSISTENT_ROOT = BASE_DIR / PERSISTENT_ROOT
+
 PERSISTENT_ROOT = PERSISTENT_ROOT.resolve()
 
-DATABASE_DIR = PERSISTENT_ROOT / "database"
-DATABASE_DIR.mkdir(parents=True, exist_ok=True)
+if not DEBUG:
+    if PERSISTENT_ROOT.is_relative_to(BASE_DIR):
+        raise ImproperlyConfigured(
+            "DJANGO_PERSISTENT_ROOT must be outside the application source directory "
+            "(BASE_DIR) in production."
+        )
+    if not PERSISTENT_ROOT.is_dir():
+        raise ImproperlyConfigured(
+            "DJANGO_PERSISTENT_ROOT must already exist as a mounted Chabokan Permanent Path "
+            "in production."
+        )
+    if not os.access(PERSISTENT_ROOT, os.W_OK | os.X_OK):
+        raise ImproperlyConfigured(
+            "DJANGO_PERSISTENT_ROOT must be writable by the application process."
+        )
+else:
+    PERSISTENT_ROOT.mkdir(parents=True, exist_ok=True)
 
+DATABASE_DIR = PERSISTENT_ROOT / "database"
 MEDIA_ROOT = PERSISTENT_ROOT / "media"
-MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
+try:
+    DATABASE_DIR.mkdir(parents=True, exist_ok=True)
+    MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
+except OSError as exc:
+    raise ImproperlyConfigured(
+        "The configured DJANGO_PERSISTENT_ROOT must allow creating database and media directories."
+    ) from exc
 
 DATABASES = {
     "default": {
