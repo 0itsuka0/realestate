@@ -25,10 +25,8 @@ db.sqlite3-journal
 db.sqlite3.*.bak*
 local_settings.py
 
-# Chabokan Permanent Path:
-# Keep only the mount-point marker in Git; runtime data stays untracked.
-/persistent/*
-!/persistent/.gitkeep
+# Local development data only. Production data must live outside the deployable /app source tree.
+/persistent/
 
 # Static & media
 /staticfiles/
