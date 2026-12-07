@@ -20,11 +20,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -f persistent/.gitkeep
-          if git check-ignore -q persistent/.gitkeep; then
-            echo "persistent/.gitkeep must be included in Git."
-            exit 1
-          fi
+          test ! -e persistent/.gitkeep
           mkdir -p persistent/database persistent/media
           touch persistent/database/db.sqlite3 persistent/media/deployment-check.webp
           if ! git check-ignore -q persistent/database/db.sqlite3; then
@@ -32,14 +28,15 @@ jobs:
             exit 1
           fi
           if ! git check-ignore -q persistent/media/deployment-check.webp; then
-            echo "Runtime media under persistent/ must stay out of Git."
+            echo "Local runtime media under persistent/ must stay out of Git."
             exit 1
           fi
-          rm -f persistent/database/db.sqlite3 persistent/media/deployment-check.webp
-          grep -Fxq '/persistent/*' .chabokignore
-          grep -Fxq '!/persistent/.gitkeep' .chabokignore
+          grep -Fxq '/persistent/' .gitignore
+          grep -Fxq '/persistent/' .chabokignore
           grep -Fxq '.env' .chabokignore
           grep -Fxq '!.env.example' .chabokignore
+          rm -f persistent/database/db.sqlite3 persistent/media/deployment-check.webp
+          rmdir persistent/database persistent/media persistent
           sh -n chabokan-start.sh
           if sed '/^[[:space:]]*#/d' chabokan-start.sh | grep -Eq '(^|[[:space:]])--reload([[:space:]]|$)'; then
             echo "Production Gunicorn command must not enable --reload."
@@ -61,9 +58,37 @@ jobs:
         env:
           DJANGO_STATIC_ROOT: /tmp/realestate-staticfiles
         run: python manage.py check
+      - name: Validate production persistent path safeguards
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing_log="$RUNNER_TEMP/missing-persistent-root.log"
+          if env -u DJANGO_PERSISTENT_ROOT DJANGO_DEBUG=False python manage.py check >"$missing_log" 2>&1; then
+            echo "Production settings accepted a missing DJANGO_PERSISTENT_ROOT."
+            exit 1
+          fi
+          grep -Fq "DJANGO_PERSISTENT_ROOT must be set in production" "$missing_log"
+
+          in_tree_log="$RUNNER_TEMP/in-tree-persistent-root.log"
+          if DJANGO_DEBUG=False DJANGO_PERSISTENT_ROOT="$GITHUB_WORKSPACE/persistent" python manage.py check >"$in_tree_log" 2>&1; then
+            echo "Production settings accepted a data path inside the deployable source tree."
+            exit 1
+          fi
+          grep -Fq "DJANGO_PERSISTENT_ROOT must be outside the application source directory" "$in_tree_log"
+
+          relative_log="$RUNNER_TEMP/relative-persistent-root.log"
+          if DJANGO_DEBUG=False DJANGO_PERSISTENT_ROOT="persistent-data" python manage.py check >"$relative_log" 2>&1; then
+            echo "Production settings accepted a relative persistent path."
+            exit 1
+          fi
+          grep -Fq "DJANGO_PERSISTENT_ROOT must be an absolute path in production" "$relative_log"
+
+          mkdir -p /tmp/realestate-persistent
+          DJANGO_DEBUG=False DJANGO_PERSISTENT_ROOT="/tmp/realestate-persistent" python manage.py check
       - name: Production security configuration checks
         env:
           DJANGO_DEBUG: "False"
+          DJANGO_PERSISTENT_ROOT: /tmp/realestate-persistent
           DJANGO_SECURE_SSL_REDIRECT: "True"
           DJANGO_SECURE_HSTS_SECONDS: "31536000"
           DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS: "True"
