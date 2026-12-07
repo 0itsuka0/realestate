@@ -16,6 +16,27 @@ jobs:
       DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"
     steps:
       - uses: actions/checkout@v4
+      - name: Validate Chabokan deployment layout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f persistent/.gitkeep
+          if git check-ignore -q persistent/.gitkeep; then
+            echo "persistent/.gitkeep must be included in Git."
+            exit 1
+          fi
+          git check-ignore -q persistent/database/db.sqlite3
+          git check-ignore -q persistent/media/deployment-check.webp
+          grep -Fxq '/persistent/*' .chabokignore
+          grep -Fxq '!/persistent/.gitkeep' .chabokignore
+          grep -Fxq '.env' .chabokignore
+          grep -Fxq '!.env.example' .chabokignore
+          sh -n chabokan-start.sh
+          if grep -q -- '--reload' chabokan-start.sh; then
+            echo "Production Gunicorn command must not enable --reload."
+            exit 1
+          fi
+          grep -Fq 'config.wsgi:application' chabokan-start.sh
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
