@@ -26,13 +26,8 @@ db.sqlite3.*.bak*
 local_settings.py
 
 # Chabokan Permanent Path:
-# Keep /persistent and its directory structure in the CLI archive.
-# SQLite files stay excluded by the patterns above so local DBs cannot replace production data.
-# Local filesystem media is excluded; the directory marker is included.
-/persistent/database/*
-!/persistent/database/.gitkeep
-/persistent/media/*
-!/persistent/media/.gitkeep
+# Do not exclude /persistent or its subdirectories from the CLI archive.
+# Include any local files present there; SQLite databases and sidecars stay excluded above.
 
 # Static & media
 /staticfiles/
