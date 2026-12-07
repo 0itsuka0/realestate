@@ -25,8 +25,18 @@ db.sqlite3-journal
 db.sqlite3.*.bak*
 local_settings.py
 
-# Local development data only. Production data must live outside the deployable /app source tree.
-/persistent/
+# Chabokan Permanent Path:
+# Track only directory markers; never commit runtime database or local media.
+/persistent/*
+!/persistent/.gitkeep
+!/persistent/database/
+!/persistent/database/.gitkeep
+/persistent/database/*
+!/persistent/database/.gitkeep
+!/persistent/media/
+!/persistent/media/.gitkeep
+/persistent/media/*
+!/persistent/media/.gitkeep
 
 # Static & media
 /staticfiles/
