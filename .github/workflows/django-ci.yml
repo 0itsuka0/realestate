@@ -16,11 +16,24 @@ jobs:
       DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"
     steps:
       - uses: actions/checkout@v4
-      - name: Validate Chabokan deployment layout
+      - name: Validate Chabokan persistent path layout
         shell: bash
         run: |
           set -euo pipefail
-          test ! -e persistent/.gitkeep
+
+          markers=(
+            "persistent/.gitkeep"
+            "persistent/database/.gitkeep"
+            "persistent/media/.gitkeep"
+          )
+          for marker in "${markers[@]}"; do
+            test -f "$marker"
+            if git check-ignore -q "$marker"; then
+              echo "$marker must be tracked by Git."
+              exit 1
+            fi
+          done
+
           mkdir -p persistent/database persistent/media
           touch persistent/database/db.sqlite3 persistent/media/deployment-check.webp
           if ! git check-ignore -q persistent/database/db.sqlite3; then
@@ -28,15 +41,59 @@ jobs:
             exit 1
           fi
           if ! git check-ignore -q persistent/media/deployment-check.webp; then
-            echo "Local runtime media under persistent/ must stay out of Git."
+            echo "Local media must stay out of Git."
             exit 1
           fi
-          grep -Fxq '/persistent/' .gitignore
-          grep -Fxq '/persistent/' .chabokignore
+          rm -f persistent/database/db.sqlite3 persistent/media/deployment-check.webp
+
+          if grep -Eq '^/persistent(/|/\\*)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: requirements*.txt
+      - name: Install runtime and development dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+      - name: Django system checks
+        run: python manage.py check
+      - name: Validate Chabokan static output path
+        env:
+          DJANGO_STATIC_ROOT: /tmp/realestate-staticfiles
+        run: python manage.py check
+      - name: Production security configuration checks
+        env:
+          DJANGO_DEBUG: "False"
+          DJANGO_SECURE_SSL_REDIRECT: "True"
+          DJANGO_SECURE_HSTS_SECONDS: "31536000"
+          DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS: "True"
+          DJANGO_SECURE_HSTS_PRELOAD: "True"
+        run: python manage.py check --deploy
+      - name: Ruff static checks
+        run: ruff check .
+      - name: Check migration state
+        run: python manage.py makemigrations --check --dry-run
+      - name: Apply migrations
+        run: python manage.py migrate --noinput
+      - name: Run tests with coverage
+        run: coverage run --branch manage.py test
+      - name: Report test coverage
+        run: coverage report --show-missing
+      - name: Audit runtime and development dependencies
+        run: pip-audit -r requirements-dev.txt
+ .chabokignore; then
+            echo "The CLI ignore file must not exclude the whole Permanent Path."
+            exit 1
+          fi
+          grep -Fxq '*.sqlite3' .chabokignore
+          grep -Fxq '*.sqlite3-*' .chabokignore
+          grep -Fxq '/persistent/database/*' .chabokignore
+          grep -Fxq '!/persistent/database/.gitkeep' .chabokignore
+          grep -Fxq '/persistent/media/*' .chabokignore
+          grep -Fxq '!/persistent/media/.gitkeep' .chabokignore
           grep -Fxq '.env' .chabokignore
           grep -Fxq '!.env.example' .chabokignore
-          rm -f persistent/database/db.sqlite3 persistent/media/deployment-check.webp
-          rmdir persistent/database persistent/media persistent
           sh -n chabokan-start.sh
           if sed '/^[[:space:]]*#/d' chabokan-start.sh | grep -Eq '(^|[[:space:]])--reload([[:space:]]|$)'; then
             echo "Production Gunicorn command must not enable --reload."
@@ -58,37 +115,9 @@ jobs:
         env:
           DJANGO_STATIC_ROOT: /tmp/realestate-staticfiles
         run: python manage.py check
-      - name: Validate production persistent path safeguards
-        shell: bash
-        run: |
-          set -euo pipefail
-          missing_log="$RUNNER_TEMP/missing-persistent-root.log"
-          if env -u DJANGO_PERSISTENT_ROOT DJANGO_DEBUG=False python manage.py check >"$missing_log" 2>&1; then
-            echo "Production settings accepted a missing DJANGO_PERSISTENT_ROOT."
-            exit 1
-          fi
-          grep -Fq "DJANGO_PERSISTENT_ROOT must be set in production" "$missing_log"
-
-          in_tree_log="$RUNNER_TEMP/in-tree-persistent-root.log"
-          if DJANGO_DEBUG=False DJANGO_PERSISTENT_ROOT="$GITHUB_WORKSPACE/persistent" python manage.py check >"$in_tree_log" 2>&1; then
-            echo "Production settings accepted a data path inside the deployable source tree."
-            exit 1
-          fi
-          grep -Fq "DJANGO_PERSISTENT_ROOT must be outside the application source directory" "$in_tree_log"
-
-          relative_log="$RUNNER_TEMP/relative-persistent-root.log"
-          if DJANGO_DEBUG=False DJANGO_PERSISTENT_ROOT="persistent-data" python manage.py check >"$relative_log" 2>&1; then
-            echo "Production settings accepted a relative persistent path."
-            exit 1
-          fi
-          grep -Fq "DJANGO_PERSISTENT_ROOT must be an absolute path in production" "$relative_log"
-
-          mkdir -p /tmp/realestate-persistent
-          DJANGO_DEBUG=False DJANGO_PERSISTENT_ROOT="/tmp/realestate-persistent" python manage.py check
       - name: Production security configuration checks
         env:
           DJANGO_DEBUG: "False"
-          DJANGO_PERSISTENT_ROOT: /tmp/realestate-persistent
           DJANGO_SECURE_SSL_REDIRECT: "True"
           DJANGO_SECURE_HSTS_SECONDS: "31536000"
           DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS: "True"
