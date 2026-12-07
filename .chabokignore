@@ -25,11 +25,9 @@ db.sqlite3-journal
 db.sqlite3.*.bak*
 local_settings.py
 
-# Chabokan Permanent Path:
-# Include the mount point marker, but never upload local runtime contents.
-# The production SQLite database and media remain on Chabokan's mounted path.
-/persistent/*
-!/persistent/.gitkeep
+# Local development data only. Production data lives in a separate Permanent Path outside /app.
+# Never copy local database or media files into a Chabokan deployment archive.
+/persistent/
 
 # Static & media
 /staticfiles/
