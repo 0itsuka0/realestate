@@ -70,7 +70,7 @@ DJANGO_STATIC_ROOT=/app/staticfiles
 sh /app/chabokan-start.sh
 ```
 
-فایل `chabokan-start.sh` در ریشهٔ مخزن، فرمان متناسب با همین پروژه را اجرا می‌کند: WSGI برابر `config.wsgi:application`، پورت پیش‌فرض 3000 (با احترام به متغیر `PORT` در صورت وجود)، worker از نوع `gevent`، یک worker و همان timeout، سطح لاگ، تعداد connection و max-request فعلی سرویس. تنها گزینهٔ `--reload` حذف شده است؛ بنابراین رفتار فعلی سرویس از نظر Worker و محدودیت‌ها بی‌جهت تغییر نمی‌کند.
+فایل `chabokan-start.sh` در ریشهٔ مخزن، فرمان متناسب با همین پروژه را اجرا می‌کند: WSGI برابر `config.wsgi:application`، پورت ثابت 3000 مطابق فرمان فعلی سرویس، worker از نوع `gevent`، یک worker و همان timeout، سطح لاگ، تعداد connection و max-request فعلی سرویس. تنها گزینهٔ `--reload` حذف شده است؛ بنابراین رفتار فعلی سرویس از نظر Worker و محدودیت‌ها بی‌جهت تغییر نمی‌کند.
 
 در این اسکریپت نصب مجدد `requirements.txt` تکرار نمی‌شود؛ چابکان بسته‌های این فایل را در مرحلهٔ آماده‌سازی سرویس نصب می‌کند و این رفتار در لاگ استقرار نیز مشاهده شده است. Hook پیش‌راه‌اندازی `chabok-pre-start.sh` همچنان مسئول اجرای Migrationهای Commit‌شده و `collectstatic` است.
 
