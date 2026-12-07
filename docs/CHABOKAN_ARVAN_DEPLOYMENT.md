@@ -216,7 +216,6 @@ Workflow استقرار در `.github/workflows/chabokan-deploy.yml` فقط پس
 - [ ] سرویس Django روی Python 3.12 و WSGI برابر `config.wsgi` اجرا می‌شود.
 - [ ] Permanent Path برابر `/app/persistent/` است و با `DJANGO_PERSISTENT_ROOT` هماهنگ است.
 - [ ] آرشیو CLI ساختار `persistent/` و زیرپوشه‌های `database/` و `media/` را با نشانگرهای آن‌ها شامل می‌کند؛ فایل SQLite محلی و رسانه‌های محلی را ارسال نمی‌کند.
-- [ ] بستهٔ CLI شامل `persistent/.gitkeep` است، اما دیتابیس و رسانه‌های Runtime را ارسال نمی‌کند.
 - [ ] فرمان سفارشی `sh /app/chabokan-start.sh` فعال است و Gunicorn بدون `--reload` اجرا می‌شود.
 - [ ] فایل SQLite بعد از Restart سرویس باقی می‌ماند.
 - [ ] دامنهٔ اصلی و `www` (در صورت استفاده) به چابکان می‌رسند و HTTPS دارند.
