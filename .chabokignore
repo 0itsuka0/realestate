@@ -1,0 +1,60 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+
+# Virtualenv
+.venv/
+venv/
+env/
+
+# Secrets and environment files
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Django runtime and local data
+*.log
+db.sqlite3
+db.sqlite3-journal
+*.sqlite3
+*.sqlite3-*
+*.sqlite3.bak*
+db.sqlite3.*.bak*
+local_settings.py
+
+# Chabokan Permanent Path:
+# Include the mount point marker, but never upload local runtime contents.
+# The production SQLite database and media remain on Chabokan's mounted path.
+/persistent/*
+!/persistent/.gitkeep
+
+# Static & media
+/staticfiles/
+/media/
+
+# Tests & coverage
+.coverage
+htmlcov/
+.pytest_cache/
+.tox/
+
+# Tooling caches
+.ruff_cache/
+.mypy_cache/
+.cache/
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Node (if any)
+node_modules/
