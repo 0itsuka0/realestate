@@ -46,16 +46,14 @@ jobs:
           fi
           rm -f persistent/database/db.sqlite3 persistent/media/deployment-check.webp
 
-          if grep -Fxq '/persistent/' .chabokignore || grep -Fxq '/persistent/*' .chabokignore; then
-            echo "The CLI ignore file must not exclude the whole Permanent Path."
-            exit 1
-          fi
+          for pattern in '/persistent/' '/persistent/*' '/persistent/database/*' '/persistent/media/*'; do
+            if grep -Fxq "$pattern" .chabokignore; then
+              echo "The CLI ignore file must not exclude Permanent Path content: $pattern"
+              exit 1
+            fi
+          done
           grep -Fxq '*.sqlite3' .chabokignore
           grep -Fxq '*.sqlite3-*' .chabokignore
-          grep -Fxq '/persistent/database/*' .chabokignore
-          grep -Fxq '!/persistent/database/.gitkeep' .chabokignore
-          grep -Fxq '/persistent/media/*' .chabokignore
-          grep -Fxq '!/persistent/media/.gitkeep' .chabokignore
           grep -Fxq '.env' .chabokignore
           grep -Fxq '!.env.example' .chabokignore
           sh -n chabokan-start.sh
