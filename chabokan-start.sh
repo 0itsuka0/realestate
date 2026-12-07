@@ -5,7 +5,7 @@ set -eu
 # Keep this command focused on the production WSGI server.
 # This intentionally omits --reload, which is a development-only Gunicorn option.
 exec /usr/local/bin/gunicorn config.wsgi:application \
-    --bind "0.0.0.0:${PORT:-3000}" \
+    --bind 0.0.0.0:3000 \
     --worker-class gevent \
     --workers 1 \
     --timeout 30 \
