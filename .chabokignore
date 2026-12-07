@@ -25,9 +25,14 @@ db.sqlite3-journal
 db.sqlite3.*.bak*
 local_settings.py
 
-# Local development data only. Production data lives in a separate Permanent Path outside /app.
-# Never copy local database or media files into a Chabokan deployment archive.
-/persistent/
+# Chabokan Permanent Path:
+# Keep /persistent and its directory structure in the CLI archive.
+# SQLite files stay excluded by the patterns above so local DBs cannot replace production data.
+# Local filesystem media is excluded; the directory marker is included.
+/persistent/database/*
+!/persistent/database/.gitkeep
+/persistent/media/*
+!/persistent/media/.gitkeep
 
 # Static & media
 /staticfiles/
