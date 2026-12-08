@@ -287,9 +287,13 @@ class AdminPresentationTests(TestCase):
         self.assertContains(response, "listings/js/property_admin.js")
 
     def test_property_add_form_marks_gallery_and_video_poster_images_as_deferred(self):
-        response = self.client.get(reverse("admin:listings_property_add"))
+        with override_settings(DIRECT_MEDIA_UPLOADS_ENABLED=True):
+            response = self.client.get(reverse("admin:listings_property_add"))
+
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'data-upload-mode="server-image-deferred"')
+        self.assertContains(response, 'data-upload-kind="property_image"')
+        self.assertContains(response, 'data-upload-kind="video_poster"')
         self.assertContains(
             response,
             f'data-upload-commit-url="{reverse("admin_media_upload_commit_images")}"',
