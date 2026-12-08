@@ -22,13 +22,17 @@
         </div>
     {% endif %}
 
+    <div id="backup-operation-notifications" class="admin-notifications"
+        aria-label="اعلان‌های عملیات پشتیبان‌گیری و بازیابی" aria-live="polite" hidden></div>
+
     <div class="backup-grid">
         <section class="backup-card">
             <div class="backup-card-icon" aria-hidden="true">↓</div>
             <h2>تهیه نسخه پشتیبان</h2>
             <p>از دیتابیس SQLite و فایل‌های محلی رسانه یک نسخه رمزگذاری‌شده تهیه می‌شود. یک بسته ZIP دانلود خواهد شد که فایل پشتیبان و فهرست جداگانه ارجاعات رسانه‌ای آروان را کنار هم قرار می‌دهد.</p>
-            <form method="post" action="{% url 'backup_download' %}" class="backup-form">
+            <form id="backup-download-form" method="post" action="{% url 'backup_download' %}" class="backup-form">
                 {% csrf_token %}
+                <input type="hidden" name="download_id" id="backup-download-id" value="">
                 <label for="backup-password">رمز عبور رمزگذاری نسخه پشتیبان</label>
                 <input id="backup-password" name="password" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required>
                 <label for="backup-password-confirm">تکرار رمز عبور</label>
@@ -36,6 +40,8 @@
                 <p class="backup-help">رمز عبور در سرور ذخیره نمی‌شود. پس از دانلود، بسته ZIP را استخراج کنید؛ فایل .rebackup نسخه رمزگذاری‌شده است و فایل TXT فهرست کلیدهای رسانه‌ای ثبت‌شده در همان snapshot دیتابیس است. محتوای فایل‌های آروان دانلود نمی‌شود.</p>
                 <button class="button button-primary" type="submit">تهیه و دانلود بسته پشتیبان</button>
             </form>
+            <iframe id="backup-download-frame" name="backup-download-frame"
+                title="دریافت فایل نسخه پشتیبان" hidden></iframe>
         </section>
 
         <section class="backup-card" id="restore-card"
@@ -80,5 +86,5 @@
         فایل پشتیبان شامل اطلاعات حساس دیتابیس است. آن را در اختیار دیگران قرار ندهید و رمز عبور آن را جداگانه و امن نگهداری کنید.
     </div>
 </div>
-<script src="{% static 'admin/js/backup_restore.js' %}?v=20261208-1" defer></script>
+<script src="{% static 'admin/js/backup_restore.js' %}?v=20261208-2" defer></script>
 {% endblock %}
