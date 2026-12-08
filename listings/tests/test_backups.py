@@ -161,6 +161,62 @@ class BackupArchiveTests(SimpleTestCase):
         for key in expected_keys.values():
             self.assertIn(key, inventory)
 
+    def test_arvan_inventory_handles_file_fields_without_property_relation(self):
+        from listings.models import SiteSettings
+
+        file_fields = [
+            field
+            for field in SiteSettings._meta.concrete_fields
+            if field.get_internal_type() in {"FileField", "ImageField"}
+        ]
+        columns = [SiteSettings._meta.pk.column]
+        columns.extend(field.column for field in file_fields)
+        definitions = []
+        for column in columns:
+            definition = f'"{column}" '
+            definition += (
+                "INTEGER PRIMARY KEY"
+                if column == SiteSettings._meta.pk.column
+                else "TEXT"
+            )
+            definitions.append(definition)
+
+        snapshot = self.root / "site-settings-inventory-snapshot.sqlite3"
+        connection = sqlite3.connect(snapshot)
+        expected_keys = {}
+        try:
+            connection.execute(
+                f'CREATE TABLE "{SiteSettings._meta.db_table}" ({", ".join(definitions)})'
+            )
+            values = [1]
+            for field in file_fields:
+                key = f"site/test/{field.name}-1.webp"
+                values.append(key)
+                expected_keys[field.name] = key
+            placeholders = ", ".join("?" for _ in columns)
+            quoted_columns = ", ".join(f'"{column}"' for column in columns)
+            connection.execute(
+                f'INSERT INTO "{SiteSettings._meta.db_table}" ({quoted_columns}) '
+                f'VALUES ({placeholders})',
+                values,
+            )
+            connection.commit()
+        finally:
+            connection.close()
+
+        with override_settings(
+            MEDIA_STORAGE_BACKEND="s3",
+            AWS_STORAGE_BUCKET_NAME="realestate-test-bucket",
+        ):
+            inventory, reference_count, unique_count = build_arvan_inventory_text(snapshot)
+
+        self.assertEqual(reference_count, len(file_fields))
+        self.assertEqual(unique_count, len(expected_keys))
+        self.assertIn('"model": "listings.SiteSettings"', inventory)
+        self.assertIn('"property_id": null', inventory)
+        for key in expected_keys.values():
+            self.assertIn(key, inventory)
+
     def test_download_package_keeps_inventory_as_a_sibling_of_encrypted_backup(self):
         encrypted_path, workspace, _summary = create_encrypted_backup(
             "download-package-password-2026"
