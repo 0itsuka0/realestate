@@ -1,3 +1,6 @@
+from pathlib import Path
+
+from django.conf import settings
 from django.contrib.auth.models import Permission, User
 from django.test import TestCase
 from django.urls import reverse
@@ -355,6 +358,14 @@ class ContactManagementInterfaceTests(TestCase):
         self.assertContains(response, "data-icon-sprite")
         self.assertContains(response, 'data-icon="headset"')
         self.assertContains(response, "تقویم و زمان مراجعه")
+
+    def test_contact_icon_picker_handles_new_inline_rows_without_enhancing_template(self):
+        picker_script = (
+            Path(settings.BASE_DIR) / "static" / "admin" / "js" / "contact_icon_picker.js"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn('select.closest(".empty-form")', picker_script)
+        self.assertIn('document.addEventListener("formset:added"', picker_script)
 
     def test_contact_item_icon_choices_include_varied_contact_categories(self):
         choices = dict(ContactItem.TYPE_CHOICES)
