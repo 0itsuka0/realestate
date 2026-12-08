@@ -8,6 +8,7 @@ from django.core import signing
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.contrib.auth.models import Permission
+from django.conf import settings
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -481,6 +482,19 @@ class OptimizedImageUploadTests(TestCase):
                 )
         self.assertEqual(response.status_code, 400)
         get_client.assert_not_called()
+
+    def test_deferred_image_mode_uses_server_image_processing_not_video_upload(self):
+        script = (
+            Path(settings.BASE_DIR)
+            / "static"
+            / "listings"
+            / "js"
+            / "direct_s3_upload.js"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn('uploadMode === "server-image-deferred"', script)
+        self.assertIn('tokenField.dataset.uploadState = "staged"', script)
+        self.assertIn("commitDeferredImages(form, event.submitter || null, stagedTokens)", script)
 
     def test_user_without_image_model_permission_cannot_upload_to_arvan(self):
         manager = User.objects.create_user(

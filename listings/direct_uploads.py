@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import tempfile
+import time
 from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
@@ -151,10 +152,14 @@ def _cleanup_expired_staged_images():
     try:
         root = _staged_image_root()
         expiration = UPLOAD_TOKEN_MAX_AGE_SECONDS + 60
-        cutoff = __import__("time").time() - expiration
+        cutoff = time.time() - expiration
         for path in root.glob("*.webp"):
             try:
-                if path.is_file() and not path.is_symlink() and path.stat().st_mtime < cutoff:
+                if (
+                    path.is_file()
+                    and not path.is_symlink()
+                    and path.stat().st_mtime < cutoff
+                ):
                     path.unlink(missing_ok=True)
             except OSError:
                 logger.warning("Could not clean an expired staged image: %s", path.name)
@@ -222,7 +227,7 @@ def _load_staged_image_token(token, expected_user_id):
     path = _staged_image_path(stage_id)
     key = payload.get("key")
     expected_key = re.fullmatch(
-        re.escape(spec["prefix"]) + r"/[a-f0-9]{32}\\.webp",
+        re.escape(spec["prefix"]) + r"/[a-f0-9]{32}\.webp",
         key if isinstance(key, str) else "",
     )
     size = payload.get("size")
@@ -292,11 +297,17 @@ def commit_staged_image_uploads(request):
         not isinstance(tokens, list)
         or not tokens
         or len(tokens) > 100
-        or any(not isinstance(token, str) or not token or len(token) > 4096 for token in tokens)
+        or any(
+            not isinstance(token, str) or not token or len(token) > 4096
+            for token in tokens
+        )
     ):
         return JsonResponse({"error": "فهرست تصاویر آمادهٔ انتقال معتبر نیست."}, status=400)
     if len(set(tokens)) != len(tokens):
-        return JsonResponse({"error": "یک تصویر بیش از یک بار در فهرست انتقال آمده است."}, status=400)
+        return JsonResponse(
+            {"error": "یک تصویر بیش از یک بار در فهرست انتقال آمده است."},
+            status=400,
+        )
 
     try:
         staged_items = [

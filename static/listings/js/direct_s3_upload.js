@@ -247,7 +247,11 @@
         activeUploads += 1;
         input.disabled = true;
 
-        if (input.getAttribute("data-upload-mode") === "server-image") {
+        var uploadMode = input.getAttribute("data-upload-mode");
+        if (
+            uploadMode === "server-image" ||
+            uploadMode === "server-image-deferred"
+        ) {
             uploadImageToServer(input, file, tokenField, uploadUrl);
         } else {
             uploadVideoDirectly(input, file, tokenField, uploadUrl);
@@ -278,6 +282,7 @@
                 return field.dataset.uploadCommitUrl !== endpoint;
             })
         ) {
+            form.dataset.directUploadCommitInProgress = "false";
             window.alert("نشانی انتقال تصاویر آماده نیست. صفحه را تازه‌سازی و دوباره تلاش کنید.");
             return;
         }
@@ -334,6 +339,8 @@
             } else if (typeof form.requestSubmit === "function") {
                 form.requestSubmit();
             } else {
+                delete form.dataset.directUploadCommitInProgress;
+                delete form.dataset.directUploadResume;
                 form.submit();
             }
         };
