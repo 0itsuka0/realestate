@@ -53,6 +53,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "listings.backup_middleware.BackupRestoreMaintenanceMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -271,6 +272,15 @@ STORAGES = {
         ),
     },
 }
+
+BACKUP_MAX_UPLOAD_BYTES = int(
+    os.environ.get("DJANGO_BACKUP_MAX_UPLOAD_BYTES", str(2 * 1024**3))
+)
+BACKUP_MAX_UNCOMPRESSED_BYTES = int(
+    os.environ.get("DJANGO_BACKUP_MAX_UNCOMPRESSED_BYTES", str(4 * 1024**3))
+)
+if BACKUP_MAX_UPLOAD_BYTES < 1024 or BACKUP_MAX_UNCOMPRESSED_BYTES < 1024:
+    raise ImproperlyConfigured("Backup size limits must be at least 1 KiB.")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

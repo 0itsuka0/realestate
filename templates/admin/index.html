@@ -11,6 +11,32 @@
         <span class="dashboard-welcome-mark" aria-hidden="true">ا</span>
     </section>
 
+
+    {% if user.is_superuser %}
+    <section class="dashboard-section backup-dashboard-section">
+        <div class="dashboard-section-heading">
+            <div>
+                <span class="dashboard-section-kicker">ابزارهای مالک سامانه</span>
+                <h2>حفاظت از اطلاعات</h2>
+            </div>
+            <span class="dashboard-section-count">ویژه مالک</span>
+        </div>
+        <div class="dashboard-card-grid">
+            <article class="dashboard-model-card backup-dashboard-card">
+                <div class="dashboard-card-top">
+                    <span class="dashboard-card-icon" aria-hidden="true">↻</span>
+                    <span class="dashboard-card-capability">پشتیبان و بازیابی</span>
+                </div>
+                <h3><a href="{% url 'backup_center' %}">پشتیبان‌گیری و بازیابی اطلاعات</a></h3>
+                <p>تهیه فایل پشتیبان رمزگذاری‌شده از دیتابیس و رسانه محلی و بازیابی کنترل‌شده آن.</p>
+                <div class="dashboard-card-actions">
+                    <a href="{% url 'backup_center' %}">ورود به ابزار پشتیبان‌گیری <span aria-hidden="true">←</span></a>
+                </div>
+            </article>
+        </div>
+    </section>
+    {% endif %}
+
     {% if app_list %}
         {% for app in app_list %}
         <section class="dashboard-section">

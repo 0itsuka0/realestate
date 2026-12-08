@@ -1,0 +1,84 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block title %}پشتیبان‌گیری و بازیابی | پنل مدیریت{% endblock %}
+{% block content %}
+<div class="backup-page">
+    <div class="backup-page-heading">
+        <div>
+            <span class="backup-eyebrow">ابزارهای مالک سامانه</span>
+            <h1>پشتیبان‌گیری و بازیابی</h1>
+            <p>تهیه و بازیابی نسخه رمزگذاری‌شده از دیتابیس و فایل‌های محلی مسیر persistent.</p>
+        </div>
+        <a class="backup-back-link" href="{% url 'admin:index' %}">بازگشت به داشبورد</a>
+    </div>
+
+    {% if messages %}
+        <div class="admin-notifications">
+            {% for message in messages %}
+                <div class="admin-notification admin-notification--{% if message.tags == 'error' %}error{% else %}info{% endif %}">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <div class="backup-grid">
+        <section class="backup-card">
+            <div class="backup-card-icon" aria-hidden="true">↓</div>
+            <h2>تهیه نسخه پشتیبان</h2>
+            <p>از دیتابیس SQLite و تمام فایل‌های محلی پوشه رسانه یک فایل رمزگذاری‌شده تهیه و دانلود می‌شود. هیچ فایلی از Object Storage آروان دریافت نمی‌شود.</p>
+            <form method="post" action="{% url 'backup_download' %}" class="backup-form">
+                {% csrf_token %}
+                <label for="backup-password">رمز عبور رمزگذاری نسخه پشتیبان</label>
+                <input id="backup-password" name="password" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required>
+                <label for="backup-password-confirm">تکرار رمز عبور</label>
+                <input id="backup-password-confirm" name="password_confirm" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required>
+                <p class="backup-help">رمز عبور در سرور ذخیره نمی‌شود. برای بازیابی همین فایل، باید آن را به خاطر داشته باشید.</p>
+                <button class="button button-primary" type="submit">تهیه و دانلود نسخه پشتیبان</button>
+            </form>
+        </section>
+
+        <section class="backup-card" id="restore-card"
+            data-start-url="{% url 'backup_upload_start' %}"
+            data-chunk-url="{% url 'backup_upload_chunk' %}"
+            data-verify-url="{% url 'backup_upload_verify' %}"
+            data-apply-url="{% url 'backup_restore_apply' %}"
+            data-abort-url="{% url 'backup_upload_abort' %}">
+            <div class="backup-card-icon" aria-hidden="true">↻</div>
+            <h2>بازیابی نسخه پشتیبان</h2>
+            <p>فایل پشتیبان قبلی را انتخاب کنید. ابتدا رمزگشایی و سلامت آن بررسی می‌شود؛ جایگزینی اطلاعات فقط پس از تأیید نهایی شما انجام خواهد شد.</p>
+            <form id="restore-form" class="backup-form">
+                {% csrf_token %}
+                <label for="restore-file">فایل پشتیبان</label>
+                <input id="restore-file" type="file" accept=".rebackup,application/octet-stream" required>
+                <label for="restore-password">رمز عبور فایل</label>
+                <input id="restore-password" type="password" minlength="12" maxlength="1024" autocomplete="current-password" required>
+                <button class="button button-secondary" id="restore-verify" type="submit">بارگذاری و بررسی فایل</button>
+            </form>
+            <div id="restore-progress" class="backup-progress" hidden>
+                <div class="backup-progress-track"><span id="restore-progress-bar"></span></div>
+                <p id="restore-status" role="status" aria-live="polite"></p>
+            </div>
+            <div id="restore-report" class="backup-report" hidden>
+                <h3>گزارش اعتبارسنجی</h3>
+                <dl>
+                    <div><dt>تاریخ نسخه</dt><dd id="report-date">—</dd></div>
+                    <div><dt>حجم دیتابیس</dt><dd id="report-db-size">—</dd></div>
+                    <div><dt>تعداد فایل‌های محلی</dt><dd id="report-media-count">—</dd></div>
+                    <div><dt>حجم فایل‌های محلی</dt><dd id="report-media-size">—</dd></div>
+                </dl>
+                <div class="backup-warning">
+                    بازیابی، دیتابیس و تمام محتوای فعلی persistent/media را با اطلاعات این نسخه جایگزین می‌کند. نسخه اضطراری اطلاعات فعلی برای بازگشت خودکار نگهداری می‌شود.
+                </div>
+                <button type="button" class="button button-danger" id="restore-confirm">تأیید نهایی و شروع بازیابی</button>
+            </div>
+            <p class="backup-footnote">برای حفظ امنیت، پس از بازیابی نشست‌های ورود قبلی باطل می‌شوند و باید دوباره وارد پنل شوید.</p>
+        </section>
+    </div>
+    <div class="backup-security-note">
+        <strong>نکته امنیتی:</strong>
+        فایل پشتیبان شامل اطلاعات حساس دیتابیس است. آن را در اختیار دیگران قرار ندهید و رمز عبور آن را جداگانه و امن نگهداری کنید.
+    </div>
+</div>
+<script src="{% static 'admin/js/backup_restore.js' %}?v=20261208-1" defer></script>
+{% endblock %}
