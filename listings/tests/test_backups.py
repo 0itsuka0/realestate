@@ -1,10 +1,13 @@
+import io
 import shutil
 import sqlite3
 import tempfile
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
@@ -15,6 +18,7 @@ from listings.backup_service import (
     create_encrypted_backup,
     decrypt_file,
     extract_and_validate_backup,
+    workspace_for,
 )
 
 
@@ -352,6 +356,157 @@ class BackupAdminAccessTests(TestCase):
             password="Backup-Manager-Password-2026!",
             is_staff=True,
         )
+
+
+    def _start_upload(self, client, size=1, filename="manual-backup.rebackup"):
+        response = client.post(
+            reverse("backup_upload_start"),
+            {"filename": filename, "size": str(size)},
+        )
+        self.assertEqual(response.status_code, 200)
+        return response.json()["upload_id"]
+
+    def test_owner_downloads_package_with_separate_inventory_file(self):
+        client = Client()
+        client.force_login(self.owner)
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary)
+            encrypted_path = workspace / "backup.rebackup"
+            inventory_path = workspace / "arvan-object-inventory.txt"
+            encrypted_path.write_bytes(b"encrypted-backup-placeholder")
+            inventory_path.write_text("object_key\tproperties/images/example.webp\n", encoding="utf-8")
+            summary = {
+                "database_size": 123,
+                "arvan_inventory_references": 2,
+            }
+            with patch(
+                "listings.backup_views.create_encrypted_backup",
+                return_value=(encrypted_path, workspace, summary),
+            ):
+                response = client.post(
+                    reverse("backup_download"),
+                    {
+                        "password": "download-test-password-2026",
+                        "password_confirm": "download-test-password-2026",
+                    },
+                )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response["Content-Type"], "application/zip")
+            self.assertEqual(response["X-Backup-Arvan-Object-References"], "2")
+            payload = b"".join(response.streaming_content)
+            response.close()
+
+            with zipfile.ZipFile(io.BytesIO(payload), "r") as package:
+                names = package.namelist()
+                self.assertEqual(len(names), 2)
+                backup_name = next(name for name in names if name.endswith(".rebackup"))
+                inventory_name = next(name for name in names if name.endswith(".txt"))
+                self.assertEqual(package.read(backup_name), b"encrypted-backup-placeholder")
+                self.assertIn("properties/images/example.webp", package.read(inventory_name).decode("utf-8"))
+
+    def test_backup_download_rejects_mismatched_password_confirmation(self):
+        client = Client()
+        client.force_login(self.owner)
+        response = client.post(
+            reverse("backup_download"),
+            {"password": "download-test-password-2026", "password_confirm": "different-password-2026"},
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_upload_start_rejects_invalid_extension_and_oversized_file(self):
+        client = Client()
+        client.force_login(self.owner)
+        invalid = client.post(
+            reverse("backup_upload_start"),
+            {"filename": "backup.zip", "size": "1"},
+        )
+        self.assertEqual(invalid.status_code, 400)
+
+        with override_settings(BACKUP_MAX_UPLOAD_BYTES=1024):
+            oversized = client.post(
+                reverse("backup_upload_start"),
+                {"filename": "backup.rebackup", "size": "1025"},
+            )
+        self.assertEqual(oversized.status_code, 400)
+
+    def test_non_owner_cannot_start_backup_upload(self):
+        client = Client()
+        client.force_login(self.manager)
+        response = client.post(
+            reverse("backup_upload_start"),
+            {"filename": "backup.rebackup", "size": "1"},
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_upload_chunk_requires_ordered_complete_chunk_and_abort_cleans_workspace(self):
+        client = Client()
+        client.force_login(self.owner)
+        upload_id = self._start_upload(client, size=1)
+
+        out_of_order = client.post(
+            reverse("backup_upload_chunk"),
+            {
+                "upload_id": upload_id,
+                "index": "1",
+                "chunk": SimpleUploadedFile("chunk.bin", b"x"),
+            },
+        )
+        self.assertEqual(out_of_order.status_code, 409)
+
+        accepted = client.post(
+            reverse("backup_upload_chunk"),
+            {
+                "upload_id": upload_id,
+                "index": "0",
+                "chunk": SimpleUploadedFile("chunk.bin", b"x"),
+            },
+        )
+        self.assertEqual(accepted.status_code, 200)
+        upload_path = workspace_for(upload_id) / "upload.rebackup.part"
+        self.assertEqual(upload_path.read_bytes(), b"x")
+
+        aborted = client.post(
+            reverse("backup_upload_abort"), {"upload_id": upload_id}
+        )
+        self.assertEqual(aborted.status_code, 200)
+        self.assertFalse(upload_path.parent.exists())
+
+    def test_upload_verify_rejects_incomplete_or_invalid_backup(self):
+        client = Client()
+        client.force_login(self.owner)
+        incomplete_id = self._start_upload(client, size=1)
+        incomplete = client.post(
+            reverse("backup_upload_verify"),
+            {"upload_id": incomplete_id, "password": "valid-password-2026"},
+        )
+        self.assertEqual(incomplete.status_code, 400)
+        client.post(reverse("backup_upload_abort"), {"upload_id": incomplete_id})
+
+        invalid_id = self._start_upload(client, size=1)
+        client.post(
+            reverse("backup_upload_chunk"),
+            {
+                "upload_id": invalid_id,
+                "index": "0",
+                "chunk": SimpleUploadedFile("chunk.bin", b"x"),
+            },
+        )
+        invalid = client.post(
+            reverse("backup_upload_verify"),
+            {"upload_id": invalid_id, "password": "valid-password-2026"},
+        )
+        self.assertEqual(invalid.status_code, 400)
+        client.post(reverse("backup_upload_abort"), {"upload_id": invalid_id})
+
+    def test_restore_apply_requires_verified_upload(self):
+        client = Client()
+        client.force_login(self.owner)
+        upload_id = self._start_upload(client, size=1)
+        response = client.post(
+            reverse("backup_restore_apply"), {"upload_id": upload_id}
+        )
+        self.assertEqual(response.status_code, 409)
+        client.post(reverse("backup_upload_abort"), {"upload_id": upload_id})
 
     def test_owner_can_open_backup_center(self):
         client = Client()
