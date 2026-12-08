@@ -3,6 +3,122 @@
 
     const card = document.getElementById("restore-card");
     const form = document.getElementById("restore-form");
+    const downloadForm = document.getElementById("backup-download-form");
+    const notificationRegion = document.getElementById("backup-operation-notifications");
+    const downloadIdInput = document.getElementById("backup-download-id");
+    const downloadButton = downloadForm
+        ? downloadForm.querySelector('button[type="submit"]')
+        : null;
+    const DOWNLOAD_RESULT_COOKIE = "backup_download_result";
+    const DOWNLOAD_RESULT_PATH = "/admin/backup-restore/";
+    const DOWNLOAD_RESULT_TIMEOUT_MS = 30 * 60 * 1000;
+
+    const showNotification = (message, level = "info") => {
+        if (!notificationRegion) return;
+
+        const notification = document.createElement("div");
+        notification.className = "admin-notification admin-notification--" + level;
+        notification.setAttribute("role", level === "error" ? "alert" : "status");
+
+        const icon = document.createElement("span");
+        icon.className = "admin-notification__icon";
+        icon.setAttribute("aria-hidden", "true");
+        icon.textContent = level === "success" ? "✓" : level === "error" ? "!" : "i";
+
+        const content = document.createElement("div");
+        content.className = "admin-notification__content";
+        content.textContent = message;
+
+        notification.append(icon, content);
+        notificationRegion.replaceChildren(notification);
+        notificationRegion.hidden = false;
+    };
+
+    const readCookie = (name) => {
+        const prefix = name + "=";
+        const entry = document.cookie.split(";").map((part) => part.trim())
+            .find((part) => part.startsWith(prefix));
+        return entry ? decodeURIComponent(entry.slice(prefix.length)) : null;
+    };
+
+    const clearDownloadResultCookie = () => {
+        const secure = window.location.protocol === "https:" ? "; Secure" : "";
+        document.cookie = DOWNLOAD_RESULT_COOKIE
+            + "=; Max-Age=0; Path=" + DOWNLOAD_RESULT_PATH + "; SameSite=Lax" + secure;
+    };
+
+    const createRequestId = () => {
+        if (window.crypto && typeof window.crypto.randomUUID === "function") {
+            return window.crypto.randomUUID();
+        }
+        return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (character) => {
+            const random = Math.random() * 16 | 0;
+            const value = character === "x" ? random : (random & 0x3 | 0x8);
+            return value.toString(16);
+        });
+    };
+
+    if (downloadForm && downloadIdInput && downloadButton && notificationRegion) {
+        let activeDownloadId = null;
+        let downloadPollTimer = null;
+        let downloadTimeoutTimer = null;
+
+        const finishDownloadNotice = (message, level) => {
+            if (downloadPollTimer !== null) {
+                window.clearInterval(downloadPollTimer);
+                downloadPollTimer = null;
+            }
+            if (downloadTimeoutTimer !== null) {
+                window.clearTimeout(downloadTimeoutTimer);
+                downloadTimeoutTimer = null;
+            }
+            activeDownloadId = null;
+            downloadButton.disabled = false;
+            downloadIdInput.value = "";
+            showNotification(message, level);
+        };
+
+        downloadForm.addEventListener("submit", () => {
+            const requestId = createRequestId();
+            activeDownloadId = requestId;
+            downloadIdInput.value = requestId;
+            downloadForm.setAttribute("target", "backup-download-frame");
+            downloadButton.disabled = true;
+            clearDownloadResultCookie();
+            showNotification("در حال تهیه نسخه پشتیبان؛ لطفاً این صفحه را باز نگه دارید…", "info");
+
+            if (downloadPollTimer !== null) window.clearInterval(downloadPollTimer);
+            if (downloadTimeoutTimer !== null) window.clearTimeout(downloadTimeoutTimer);
+
+            downloadPollTimer = window.setInterval(() => {
+                const value = readCookie(DOWNLOAD_RESULT_COOKIE);
+                if (!value || !value.startsWith(requestId + "|")) return;
+
+                const parts = value.split("|", 3);
+                clearDownloadResultCookie();
+                let message = "تهیه نسخه پشتیبان ناموفق بود.";
+                try {
+                    message = parts[2] ? decodeURIComponent(parts[2]) : message;
+                } catch (_error) {
+                    // Keep the safe fallback if the cookie message is malformed.
+                }
+                finishDownloadNotice(
+                    message,
+                    parts[1] === "success" ? "success" : "error"
+                );
+            }, 1000);
+
+            downloadTimeoutTimer = window.setTimeout(() => {
+                if (activeDownloadId !== requestId) return;
+                clearDownloadResultCookie();
+                finishDownloadNotice(
+                    "سرور در زمان مورد انتظار نتیجه تهیه نسخه پشتیبان را ارسال نکرد. پیش از تلاش دوباره، وضعیت عملیات را بررسی کنید.",
+                    "error"
+                );
+            }, DOWNLOAD_RESULT_TIMEOUT_MS);
+        });
+    }
+
     if (!card || !form) return;
 
     const fileInput = document.getElementById("restore-file");
@@ -19,6 +135,7 @@
     let verifiedUploadId = null;
     let activeUploadId = null;
     let busy = false;
+    let restoreCompleted = false;
 
     const formatBytes = (value) => {
         const bytes = Number(value || 0);
@@ -76,23 +193,31 @@
         const file = fileInput.files && fileInput.files[0];
         const password = passwordInput.value;
         if (!file) {
-            showStatus("ابتدا فایل پشتیبان را انتخاب کنید.");
+            const message = "ابتدا فایل پشتیبان را انتخاب کنید.";
+            showStatus(message);
+            showNotification(message, "error");
             return;
         }
         if (!file.name.toLowerCase().endsWith(".rebackup")) {
-            showStatus("فقط فایل با پسوند .rebackup پذیرفته می‌شود.");
+            const message = "فقط فایل با پسوند .rebackup پذیرفته می‌شود.";
+            showStatus(message);
+            showNotification(message, "error");
             return;
         }
         if (password.length < 12) {
-            showStatus("رمز عبور باید حداقل ۱۲ نویسه داشته باشد.");
+            const message = "رمز عبور باید حداقل ۱۲ نویسه داشته باشد.";
+            showStatus(message);
+            showNotification(message, "error");
             return;
         }
 
         verifiedUploadId = null;
+        restoreCompleted = false;
         report.hidden = true;
         setBusy(true);
+        showStatus("در حال آماده‌سازی فضای موقت روی سرور…", 0);
+        showNotification("در حال بارگذاری و بررسی فایل پشتیبان…", "info");
         try {
-            showStatus("در حال آماده‌سازی فضای موقت روی سرور…", 0);
             const startData = new FormData();
             startData.append("filename", file.name);
             startData.append("size", String(file.size));
@@ -131,9 +256,15 @@
                 formatBytes(summary.media_total_bytes);
             report.hidden = false;
             showStatus("فایل رمزگشایی شد و تمام کنترل‌های سلامت با موفقیت انجام شدند.", 100);
+            showNotification(
+                "فایل پشتیبان با موفقیت بررسی شد؛ برای اعمال اطلاعات، تأیید نهایی را انجام دهید.",
+                "success"
+            );
             passwordInput.value = "";
         } catch (error) {
-            showStatus(error.message || "بررسی فایل پشتیبان ناموفق بود.");
+            const message = error.message || "بررسی فایل پشتیبان ناموفق بود.";
+            showStatus(message);
+            showNotification(message, "error");
             if (activeUploadId && !verifiedUploadId) {
                 const abortData = new FormData();
                 abortData.append("upload_id", activeUploadId);
@@ -158,24 +289,30 @@
 
         setBusy(true);
         showStatus("در حال ورود به حالت تعمیرات و بازیابی اطلاعات؛ این صفحه را نبندید…", 100);
+        showNotification("بازیابی اطلاعات آغاز شد؛ تا دریافت نتیجه از سرور این صفحه را ترک نکنید.", "info");
         try {
             const data = new FormData();
             data.append("upload_id", verifiedUploadId);
             const result = await post(card.dataset.applyUrl, data);
-            showStatus(result.message || "بازیابی با موفقیت انجام شد.", 100);
+            const message = result.message || "بازیابی با موفقیت انجام شد. برای ادامه، دوباره وارد پنل مدیریت شوید.";
+            restoreCompleted = true;
+            showStatus(message, 100);
+            showNotification(message, "success");
             verifiedUploadId = null;
             activeUploadId = null;
             window.setTimeout(() => {
                 window.location.assign(result.login_url || "/admin/login/");
             }, 1800);
         } catch (error) {
-            showStatus(error.message || "بازیابی انجام نشد. وضعیت سامانه را بررسی کنید.");
+            const message = error.message || "بازیابی انجام نشد. وضعیت سامانه را بررسی کنید.";
+            showStatus(message);
+            showNotification(message, "error");
             setBusy(false);
         }
     });
 
     window.addEventListener("beforeunload", (event) => {
-        if (busy) {
+        if (busy && !restoreCompleted) {
             event.preventDefault();
             event.returnValue = "";
         }
