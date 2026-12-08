@@ -38,7 +38,7 @@
         const prefix = name + "=";
         const entry = document.cookie.split(";").map((part) => part.trim())
             .find((part) => part.startsWith(prefix));
-        return entry ? decodeURIComponent(entry.slice(prefix.length)) : null;
+        return entry ? entry.slice(prefix.length) : null;
     };
 
     const clearDownloadResultCookie = () => {
