@@ -138,6 +138,6 @@ class RecoverySuperuserBootstrapTests(TestCase):
 
     def test_weak_recovery_password_is_rejected(self):
         with self.assertRaisesMessage(CommandError, "at least 9 characters"):
-            self.run_bootstrap(password="too-short")
+            self.run_bootstrap(password="short123")
 
         self.assertEqual(User.objects.count(), 0)
