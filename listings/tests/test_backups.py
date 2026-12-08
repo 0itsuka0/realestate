@@ -444,9 +444,15 @@ class BackupAdminAccessTests(TestCase):
                     {
                         "password": "download-test-password-2026",
                         "password_confirm": "download-test-password-2026",
+                        "download_id": "c1b65c2d-ffbe-4d3e-83c0-22f0e9f1fb19",
                     },
                 )
             self.assertEqual(response.status_code, 200)
+            self.assertTrue(
+                response.cookies["backup_download_result"].value.startswith(
+                    "c1b65c2d-ffbe-4d3e-83c0-22f0e9f1fb19|success|"
+                )
+            )
             self.assertEqual(response["Content-Type"], "application/zip")
             self.assertEqual(response["X-Backup-Arvan-Object-References"], "2")
             payload = b"".join(response.streaming_content)
@@ -465,9 +471,41 @@ class BackupAdminAccessTests(TestCase):
         client.force_login(self.owner)
         response = client.post(
             reverse("backup_download"),
-            {"password": "download-test-password-2026", "password_confirm": "different-password-2026"},
+            {
+                "password": "download-test-password-2026",
+                "password_confirm": "different-password-2026",
+                "download_id": "c1b65c2d-ffbe-4d3e-83c0-22f0e9f1fb19",
+            },
         )
         self.assertEqual(response.status_code, 400)
+        self.assertTrue(
+            response.cookies["backup_download_result"].value.startswith(
+                "c1b65c2d-ffbe-4d3e-83c0-22f0e9f1fb19|error|"
+            )
+        )
+
+    def test_backup_download_reports_unexpected_creation_error(self):
+        client = Client()
+        client.force_login(self.owner)
+        with patch(
+            "listings.backup_views.create_encrypted_backup",
+            side_effect=RuntimeError("private internal details"),
+        ):
+            response = client.post(
+                reverse("backup_download"),
+                {
+                    "password": "download-test-password-2026",
+                    "password_confirm": "download-test-password-2026",
+                    "download_id": "a1b65c2d-ffbe-4d3e-83c0-22f0e9f1fb19",
+                },
+            )
+        self.assertEqual(response.status_code, 500)
+        self.assertTrue(
+            response.cookies["backup_download_result"].value.startswith(
+                "a1b65c2d-ffbe-4d3e-83c0-22f0e9f1fb19|error|"
+            )
+        )
+        self.assertNotContains(response, "private internal details", status_code=500)
 
     def test_upload_start_rejects_invalid_extension_and_oversized_file(self):
         client = Client()
@@ -571,6 +609,42 @@ class BackupAdminAccessTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "تهیه نسخه پشتیبان")
         self.assertContains(response, "بازیابی نسخه پشتیبان")
+        self.assertContains(response, 'id="backup-operation-notifications"', html=False)
+        self.assertContains(response, 'target="backup-download-frame"', html=False)
+        self.assertContains(response, 'name="download_id"', html=False)
+
+    def test_restore_apply_success_reports_completion_and_flushes_session(self):
+        import time
+
+        from listings.backup_views import SESSION_KEY
+
+        client = Client()
+        client.force_login(self.owner)
+        upload_id = self._start_upload(client, size=1)
+        session = client.session
+        session[SESSION_KEY] = {
+            "id": upload_id,
+            "created_at": time.time(),
+            "status": "verified",
+            "size": 1,
+            "received": 1,
+            "next_index": 1,
+            "filename": "verified.rebackup",
+        }
+        session.save()
+
+        with patch("listings.backup_views.apply_restore") as apply_restore_mock:
+            response = client.post(
+                reverse("backup_restore_apply"),
+                {"upload_id": upload_id},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["ok"])
+        self.assertIn("با موفقیت انجام شد", response.json()["message"])
+        self.assertEqual(response.json()["login_url"], "/admin/login/")
+        apply_restore_mock.assert_called_once()
+        self.assertNotIn(SESSION_KEY, client.session)
 
     def test_regular_staff_manager_cannot_open_backup_center(self):
         client = Client()
