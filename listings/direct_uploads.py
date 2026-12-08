@@ -34,7 +34,12 @@ UPLOAD_TOKEN_SALT = "listings.direct-media-upload"
 UPLOAD_TOKEN_MAX_AGE_SECONDS = 15 * 60
 UPLOAD_URL_TTL_SECONDS = 10 * 60
 IMAGE_OPTIMIZATION_METADATA_VALUE = "django-webp-v1"
-DEFERRED_IMAGE_KINDS = frozenset({"property_image", "video_poster"})
+DEFERRED_IMAGE_KINDS = frozenset({
+    "property_image",
+    "video_poster",
+    "site_logo",
+    "site_banner",
+})
 STAGED_IMAGE_UPLOADS_DIRNAME = "realestate-staged-image-uploads"
 
 _IMAGE_TYPES = {
@@ -283,7 +288,7 @@ def _signed_stored_image_token(payload):
 
 @require_POST
 def commit_staged_image_uploads(request):
-    """Upload staged, optimized property images only when the admin saves the form."""
+    """Upload staged, optimized admin images only when the admin saves the form."""
     if not settings.DIRECT_MEDIA_UPLOADS_ENABLED:
         return HttpResponseNotFound()
 
@@ -584,8 +589,9 @@ class DirectUploadFileField(forms.FileField):
 @require_POST
 def create_optimized_image_upload(request):
     """
-    Receive the original image on Chabokan, optimize it there, and store only
-    the resulting WebP object in Arvan. The original is never sent to Arvan.
+    Receive the original image on Chabokan and optimize it there.
+    Property and site images stay staged locally; other image types retain
+    their existing immediate-storage behavior.
     """
     if not settings.DIRECT_MEDIA_UPLOADS_ENABLED:
         return HttpResponseNotFound()

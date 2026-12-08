@@ -5,7 +5,14 @@ from django.contrib.auth.models import Permission, User
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from listings.models import ContactItem, Property, PropertyImage, SocialLink, Ticket
+from listings.models import (
+    ContactItem,
+    Property,
+    PropertyImage,
+    SiteSettings,
+    SocialLink,
+    Ticket,
+)
 
 
 class ManagerAdminTests(TestCase):
@@ -294,6 +301,25 @@ class AdminPresentationTests(TestCase):
         self.assertContains(response, 'data-upload-mode="server-image-deferred"')
         self.assertContains(response, 'data-upload-kind="property_image"')
         self.assertContains(response, 'data-upload-kind="video_poster"')
+        self.assertContains(
+            response,
+            f'data-upload-commit-url="{reverse("admin_media_upload_commit_images")}"',
+        )
+
+    def test_site_settings_logo_and_banner_fields_use_deferred_image_uploads(self):
+        with override_settings(DIRECT_MEDIA_UPLOADS_ENABLED=True):
+            site_settings = SiteSettings.load()
+            response = self.client.get(
+                reverse(
+                    "admin:listings_sitesettings_change",
+                    args=[site_settings.pk],
+                )
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-upload-mode="server-image-deferred"')
+        self.assertContains(response, 'data-upload-kind="site_logo"')
+        self.assertContains(response, 'data-upload-kind="site_banner"')
         self.assertContains(
             response,
             f'data-upload-commit-url="{reverse("admin_media_upload_commit_images")}"',
