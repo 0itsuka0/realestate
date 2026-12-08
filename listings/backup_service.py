@@ -348,9 +348,15 @@ def _write_archive_member(archive: zipfile.ZipFile, source: Path, member_name: s
 
 def _build_zip(snapshot_path: Path, zip_path: Path) -> dict:
     _, database_size = _sha256_file(snapshot_path)
+    if database_size > MAX_FILE_BYTES:
+        raise BackupError("حجم فایل دیتابیس از سقف مجاز هر فایل بیشتر است.")
+    if database_size > max_uncompressed_bytes():
+        raise BackupError("حجم بازشده دیتابیس از سقف مجاز نسخه پشتیبان بیشتر است.")
+
     media_root = Path(settings.MEDIA_ROOT).resolve()
     media_records = []
     media_total = 0
+    total_uncompressed = database_size
 
     try:
         with zipfile.ZipFile(
@@ -360,12 +366,21 @@ def _build_zip(snapshot_path: Path, zip_path: Path) -> dict:
                 archive, snapshot_path, "database/db.sqlite3"
             )
             for media_file in _iter_media_files(media_root):
+                if len(media_records) >= MAX_ARCHIVE_MEMBERS - 2:
+                    raise BackupError("تعداد فایل‌های رسانه از حد مجاز بیشتر است.")
+                source_size = media_file.stat().st_size
+                if source_size > MAX_FILE_BYTES:
+                    raise BackupError("حجم یکی از فایل‌های رسانه از سقف مجاز هر فایل بیشتر است.")
+                if total_uncompressed + source_size > max_uncompressed_bytes():
+                    raise BackupError("حجم بازشده دیتابیس و رسانه‌ها از سقف مجاز بیشتر است.")
+
                 relative = media_file.relative_to(media_root).as_posix()
                 record = _write_archive_member(archive, media_file, "media/" + relative)
+                if record["size"] != source_size:
+                    raise BackupError("اندازه یکی از فایل‌های رسانه حین تهیه پشتیبان تغییر کرده است.")
                 media_records.append(record)
                 media_total += record["size"]
-                if len(media_records) > MAX_ARCHIVE_MEMBERS - 2:
-                    raise BackupError("تعداد فایل‌های رسانه از حد مجاز بیشتر است.")
+                total_uncompressed += record["size"]
 
             manifest = {
                 "format": FORMAT_NAME,
@@ -378,15 +393,19 @@ def _build_zip(snapshot_path: Path, zip_path: Path) -> dict:
                     "files": media_records,
                 },
             }
-            archive.writestr(
-                "manifest.json",
-                json.dumps(manifest, ensure_ascii=False, sort_keys=True).encode("utf-8"),
-            )
+            manifest_bytes = json.dumps(
+                manifest, ensure_ascii=False, sort_keys=True
+            ).encode("utf-8")
+            if len(manifest_bytes) > MAX_MANIFEST_BYTES:
+                raise BackupError("فهرست داخلی فایل‌های پشتیبان از سقف مجاز بیشتر است.")
+            if total_uncompressed + len(manifest_bytes) > max_uncompressed_bytes():
+                raise BackupError("حجم نهایی بازشده نسخه پشتیبان از سقف مجاز بیشتر است.")
+            archive.writestr("manifest.json", manifest_bytes)
     except (OSError, zipfile.BadZipFile) as exc:
         raise BackupError("ساخت آرشیو پشتیبان ناموفق بود.") from exc
 
     if zip_path.stat().st_size > max_backup_bytes():
-        raise BackupError("حجم نسخه پشتیبان از سقف مجاز بیشتر است.")
+        raise BackupError("حجم فایل فشرده پشتیبان از سقف مجاز دانلود/آپلود بیشتر است.")
     with zipfile.ZipFile(zip_path, "r") as archive:
         corrupt_member = archive.testzip()
         if corrupt_member:
@@ -397,6 +416,7 @@ def _build_zip(snapshot_path: Path, zip_path: Path) -> dict:
         "media_file_count": len(media_records),
         "media_total_bytes": media_total,
         "archive_size": zip_path.stat().st_size,
+        "uncompressed_size": total_uncompressed + len(manifest_bytes),
     }
 
 
@@ -657,6 +677,18 @@ def _validate_manifest(manifest: dict, infos: list[zipfile.ZipInfo]) -> dict:
 
     if set(info_by_name) != expected_names:
         raise BackupError("محتوای آرشیو با فهرست manifest مطابقت ندارد.")
+
+    manifest_info = info_by_name["manifest.json"]
+    if manifest_info.file_size > MAX_MANIFEST_BYTES:
+        raise BackupError("فهرست manifest از سقف مجاز بیشتر است.")
+    if total_size + manifest_info.file_size > max_uncompressed_bytes():
+        raise BackupError("حجم کل بازشده فایل‌ها و manifest از سقف مجاز بیشتر است.")
+
+    manifest_records = {item["path"]: item["size"] for item in records}
+    for name, expected_size in manifest_records.items():
+        if info_by_name[name].file_size != expected_size:
+            raise BackupError("اندازه ثبت‌شده فایل با ساختار ZIP مطابقت ندارد.")
+
     return {
         "database": database,
         "media_files": media_records,

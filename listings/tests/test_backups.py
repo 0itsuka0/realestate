@@ -190,6 +190,46 @@ class BackupArchiveTests(SimpleTestCase):
         finally:
             shutil.rmtree(workspace, ignore_errors=True)
 
+
+    def test_backup_rejects_database_and_media_above_uncompressed_limit(self):
+        with override_settings(BACKUP_MAX_UNCOMPRESSED_BYTES=1024):
+            with self.assertRaises(BackupError):
+                create_encrypted_backup("uncompressed-limit-test-2026")
+
+    def test_backup_rejects_compressed_output_above_upload_limit(self):
+        import os
+
+        (self.media_dir / "random-large.bin").write_bytes(os.urandom(4096))
+        with override_settings(BACKUP_MAX_UPLOAD_BYTES=1024):
+            with self.assertRaises(BackupError):
+                create_encrypted_backup("compressed-limit-test-2026")
+
+    def test_restore_counts_manifest_bytes_in_uncompressed_limit(self):
+        from listings.backup_service import _validate_manifest
+
+        manifest = {
+            "format": "realestate-local-backup",
+            "version": 1,
+            "database": {
+                "path": "database/db.sqlite3",
+                "size": 500,
+                "sha256": "0" * 64,
+            },
+            "media": {"file_count": 0, "total_bytes": 0, "files": []},
+        }
+        database_info = zipfile.ZipInfo("database/db.sqlite3")
+        database_info.file_size = 500
+        database_info.compress_size = 500
+        database_info.compress_type = zipfile.ZIP_STORED
+        manifest_info = zipfile.ZipInfo("manifest.json")
+        manifest_info.file_size = 600
+        manifest_info.compress_size = 600
+        manifest_info.compress_type = zipfile.ZIP_STORED
+
+        with override_settings(BACKUP_MAX_UNCOMPRESSED_BYTES=1024):
+            with self.assertRaises(BackupError):
+                _validate_manifest(manifest, [database_info, manifest_info])
+
     def _create_verified_restore_source(self, password):
         encrypted_path, workspace, _summary = create_encrypted_backup(password)
         decrypted = workspace / "backup.zip"
