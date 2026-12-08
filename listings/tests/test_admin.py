@@ -138,6 +138,8 @@ class ManagerAdminTests(TestCase):
         self.assertContains(index, "فایل‌های ملکی")
         self.assertNotContains(index, "تیکت‌ها")
         self.assertNotContains(index, "مدیریت مدیران")
+        self.assertNotContains(index, reverse("backup_center"))
+        self.assertNotContains(index, "پشتیبان‌گیری و بازیابی")
 
 class OwnerAccountTests(TestCase):
     def setUp(self):
@@ -315,12 +317,23 @@ class AdminPresentationTests(TestCase):
         detail_tags = [part.split(">", 1)[0] for part in filter_panel.split("<details")[1:]]
         self.assertTrue(all(" open" not in tag for tag in detail_tags))
 
-    def test_sidebar_section_titles_are_plain_text_not_links(self):
+    def test_sidebar_flattens_models_and_places_backup_after_managers(self):
         response = self.client.get(reverse("admin:listings_property_changelist"))
         self.assertEqual(response.status_code, 200)
+
         content = response.content.decode()
-        self.assertIn('<span class="section">فایل‌های ملکی</span>', content)
-        self.assertNotIn('<a href="" class="section">فایل‌های ملکی</a>', content)
+        sidebar = content.split('id="nav-sidebar"', 1)[1].split("</nav>", 1)[0]
+        self.assertIn('class="admin-sidebar-menu"', sidebar)
+        self.assertNotIn("<caption", sidebar)
+        self.assertNotIn("مدیریت مدیران", sidebar)
+
+        managers_url = reverse("admin:auth_user_changelist")
+        backup_url = reverse("backup_center")
+        self.assertLess(
+            sidebar.index(f'href="{managers_url}"'),
+            sidebar.index(f'href="{backup_url}"'),
+        )
+        self.assertIn("پشتیبان‌گیری و بازیابی", sidebar)
 
 class ContactManagementInterfaceTests(TestCase):
     def setUp(self):
