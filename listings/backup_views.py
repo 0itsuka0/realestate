@@ -208,6 +208,8 @@ def upload_verify(request):
     if state["received"] != state["size"]:
         return _json_error("آپلود فایل کامل نشده است.")
     password = request.POST.get("password", "")
+    workspace = None
+    zip_path = None
     try:
         validate_password(password)
         workspace = workspace_for(upload_id)
@@ -221,8 +223,12 @@ def upload_verify(request):
         zip_path.unlink(missing_ok=True)
         encrypted_path.unlink(missing_ok=True)
     except BackupError as exc:
+        if zip_path is not None:
+            zip_path.unlink(missing_ok=True)
         return _json_error(str(exc), 400)
     except OSError:
+        if zip_path is not None:
+            zip_path.unlink(missing_ok=True)
         return _json_error("خواندن یا اعتبارسنجی فایل پشتیبان ناموفق بود.", 500)
 
     state["status"] = "verified"

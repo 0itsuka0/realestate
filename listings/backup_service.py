@@ -362,6 +362,9 @@ def decrypt_file(source_path: Path, destination_path: Path, password: str) -> No
     except InvalidTag as exc:
         destination_path.unlink(missing_ok=True)
         raise BackupError("رمز عبور اشتباه است یا فایل پشتیبان دستکاری شده است.") from exc
+    except BackupError:
+        destination_path.unlink(missing_ok=True)
+        raise
     except (KeyError, ValueError, UnicodeDecodeError, json.JSONDecodeError, OSError) as exc:
         destination_path.unlink(missing_ok=True)
         raise BackupError("خواندن فایل رمزگذاری‌شده ناموفق بود.") from exc

@@ -95,6 +95,116 @@ class BackupArchiveTests(SimpleTestCase):
             _check_sqlite(other)
 
 
+    def _create_verified_restore_source(self, password):
+        encrypted_path, workspace, _summary = create_encrypted_backup(password)
+        decrypted = workspace / "backup.zip"
+        decrypt_file(encrypted_path, decrypted, password)
+        verified = workspace / "verified"
+        extract_and_validate_backup(decrypted, verified)
+        decrypted.unlink(missing_ok=True)
+        encrypted_path.unlink(missing_ok=True)
+        return workspace, verified
+
+    def test_apply_restore_replaces_database_and_media(self):
+        from listings.backup_service import apply_restore
+
+        workspace, verified = self._create_verified_restore_source(
+            "restore-test-password-2026"
+        )
+        try:
+            connection = sqlite3.connect(self.database_path)
+            try:
+                connection.execute("CREATE TABLE current_only (id INTEGER PRIMARY KEY)")
+                connection.execute("INSERT INTO current_only (id) VALUES (1)")
+                connection.commit()
+            finally:
+                connection.close()
+            (self.media_dir / "sample.txt").write_text(
+                "changed-after-backup", encoding="utf-8"
+            )
+            (self.media_dir / "current-only.txt").write_text(
+                "must-be-removed", encoding="utf-8"
+            )
+
+            apply_restore(verified)
+
+            self.assertEqual(
+                (self.media_dir / "sample.txt").read_text(encoding="utf-8"),
+                "local-media-backup-check",
+            )
+            self.assertFalse((self.media_dir / "current-only.txt").exists())
+            connection = sqlite3.connect(self.database_path)
+            try:
+                tables = {
+                    row[0]
+                    for row in connection.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    )
+                }
+            finally:
+                connection.close()
+            self.assertNotIn("current_only", tables)
+        finally:
+            shutil.rmtree(workspace, ignore_errors=True)
+
+    def test_failed_restore_swap_rolls_back_previous_database_and_media(self):
+        import os
+        from unittest.mock import patch
+
+        from listings.backup_service import apply_restore
+
+        workspace, verified = self._create_verified_restore_source(
+            "rollback-test-password-2026"
+        )
+        try:
+            connection = sqlite3.connect(self.database_path)
+            try:
+                connection.execute("CREATE TABLE current_only (id INTEGER PRIMARY KEY)")
+                connection.execute("INSERT INTO current_only (id) VALUES (7)")
+                connection.commit()
+            finally:
+                connection.close()
+            (self.media_dir / "sample.txt").write_text(
+                "current-state-before-restore", encoding="utf-8"
+            )
+
+            real_replace = os.replace
+
+            def fail_new_media_install(source, destination):
+                source_path = Path(source)
+                destination_path = Path(destination)
+                if (
+                    source_path.name == "media"
+                    and ".realestate-restore-stage-" in str(source_path)
+                    and destination_path == self.media_dir
+                ):
+                    raise OSError("simulated media directory swap failure")
+                return real_replace(source, destination)
+
+            with patch(
+                "listings.backup_service.os.replace",
+                side_effect=fail_new_media_install,
+            ):
+                with self.assertRaises(BackupError):
+                    apply_restore(verified)
+
+            self.assertEqual(
+                (self.media_dir / "sample.txt").read_text(encoding="utf-8"),
+                "current-state-before-restore",
+            )
+            connection = sqlite3.connect(self.database_path)
+            try:
+                row = connection.execute("SELECT id FROM current_only").fetchone()
+            finally:
+                connection.close()
+            self.assertEqual(row[0], 7)
+            self.assertFalse(
+                (self.root / "persistent" / ".realestate-restore-journal.json").exists()
+            )
+        finally:
+            shutil.rmtree(workspace, ignore_errors=True)
+
+
 class BackupAdminAccessTests(TestCase):
     def setUp(self):
         self.owner = User.objects.create_superuser(
