@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from django.contrib import messages
-from django.http import FileResponse, HttpResponse, HttpResponseForbidden, JsonResponse
+from django.http import FileResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
