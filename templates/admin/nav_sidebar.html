@@ -1,0 +1,59 @@
+{% load i18n %}
+{% url 'backup_center' as backup_url %}
+<button class="sticky toggle-nav-sidebar" id="toggle-nav-sidebar" aria-label="{% translate 'Toggle navigation' %}"></button>
+<nav class="sticky" id="nav-sidebar" aria-label="{% translate 'Sidebar' %}">
+    <input type="search" id="nav-filter"
+           placeholder="{% translate 'Start typing to filter…' %}"
+           aria-label="{% translate 'Filter navigation items' %}">
+    {% if available_apps %}
+        <div class="admin-sidebar-menu">
+            <table>
+                <tbody>
+                    {% for app in available_apps %}
+                        {% for model in app.models %}
+                            {% with model_name=model.object_name|lower %}
+                                <tr class="admin-sidebar-item model-{{ model_name }}{% if model.admin_url and model.admin_url in request.path|urlencode %} current-model{% endif %}">
+                                    <th scope="row" id="{{ app.app_label }}-{{ model_name }}">
+                                        {% if model.admin_url %}
+                                            <a href="{{ model.admin_url }}"{% if model.admin_url in request.path|urlencode %} aria-current="page"{% endif %}>
+                                        {% else %}
+                                            <span>
+                                        {% endif %}
+                                                <span class="admin-sidebar-icon" aria-hidden="true">
+                                                    {% if model.object_name == "User" %}♙
+                                                    {% elif model.object_name == "Property" %}⌂
+                                                    {% elif model.object_name == "ContactPage" %}☎
+                                                    {% elif model.object_name == "Ticket" %}✉
+                                                    {% elif model.object_name == "SiteSettings" %}⚙
+                                                    {% elif model.object_name == "LogEntry" %}≡
+                                                    {% elif model.object_name == "Session" %}◷
+                                                    {% else %}◇{% endif %}
+                                                </span>
+                                                <span class="admin-sidebar-label">{{ model.name }}</span>
+                                        {% if model.admin_url %}
+                                            </a>
+                                        {% else %}
+                                            </span>
+                                        {% endif %}
+                                    </th>
+                                </tr>
+                            {% endwith %}
+                            {% if user.is_superuser and model.object_name == "User" %}
+                                <tr class="admin-sidebar-item admin-sidebar-item--backup{% if backup_url in request.path|urlencode %} admin-sidebar-item--active{% endif %}">
+                                    <th scope="row" id="admin-site-backup">
+                                        <a href="{{ backup_url }}"{% if backup_url in request.path|urlencode %} aria-current="page"{% endif %}>
+                                            <span class="admin-sidebar-icon" aria-hidden="true">↻</span>
+                                            <span class="admin-sidebar-label">پشتیبان‌گیری و بازیابی</span>
+                                        </a>
+                                    </th>
+                                </tr>
+                            {% endif %}
+                        {% endfor %}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p>{% translate 'You don’t have permission to view or edit anything.' %}</p>
+    {% endif %}
+</nav>

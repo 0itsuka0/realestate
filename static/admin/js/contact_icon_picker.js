@@ -38,6 +38,10 @@
     }
 
     function enhanceSelect(select) {
+        // Django clones the hidden empty-form row when "Add another" is used.
+        // Leave that template untouched so each inserted clone can be enhanced
+        // with fresh event listeners instead of copying inert button markup.
+        if (select.closest(".empty-form")) return;
         if (select.dataset.iconPickerEnhanced === "true") return;
 
         const sprite = select.dataset.iconSprite;
@@ -206,14 +210,14 @@
 
     function start() {
         enhanceWithin(document);
-        const observer = new MutationObserver((records) => {
-            records.forEach((record) => {
-                record.addedNodes.forEach((node) => {
-                    if (node.nodeType === Node.ELEMENT_NODE) enhanceWithin(node);
-                });
-            });
+
+        // Django dispatches this after inserting a freshly cloned inline row.
+        // The empty-form template remains a native select, so the new row can
+        // now receive its own accessible picker and live event handlers.
+        document.addEventListener("formset:added", (event) => {
+            const row = event.target;
+            if (row && row.nodeType === Node.ELEMENT_NODE) enhanceWithin(row);
         });
-        observer.observe(document.body, { childList: true, subtree: true });
     }
 
     if (document.readyState === "loading") {

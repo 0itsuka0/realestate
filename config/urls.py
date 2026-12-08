@@ -14,6 +14,7 @@ from listings.backup_views import (
     upload_verify,
 )
 from listings.direct_uploads import (
+    commit_staged_image_uploads,
     create_direct_upload_intent,
     create_optimized_image_upload,
 )
@@ -29,6 +30,11 @@ urlpatterns = [
         'admin/media-upload/image/',
         admin_site.admin_view(create_optimized_image_upload),
         name='admin_media_upload_image',
+    ),
+    path(
+        'admin/media-upload/image/commit/',
+        admin_site.admin_view(commit_staged_image_uploads),
+        name='admin_media_upload_commit_images',
     ),
     path(
         'admin/media-upload/intent/',

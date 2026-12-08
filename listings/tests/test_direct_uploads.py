@@ -1,5 +1,6 @@
 import json
 from io import BytesIO
+from pathlib import Path
 from unittest.mock import patch
 
 from PIL import Image
@@ -8,6 +9,7 @@ from django.core import signing
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.contrib.auth.models import Permission
+from django.conf import settings
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -15,6 +17,7 @@ from listings.direct_uploads import (
     DirectUploadClearableFileInput,
     DirectUploadFileField,
     UPLOAD_TOKEN_SALT,
+    _staged_image_path,
     validate_direct_upload_token,
 )
 
@@ -304,19 +307,164 @@ class OptimizedImageUploadTests(TestCase):
         Image.new("RGB", (2400, 1600), (80, 120, 160)).save(output, format="PNG")
         return SimpleUploadedFile(name, output.getvalue(), content_type="image/png")
 
-    def test_original_is_sent_to_server_and_only_webp_is_written_to_arvan(self):
+    def test_site_logo_and_banner_wait_for_save_before_writing_to_arvan(self):
         class FakeS3Client:
-            uploaded = None
+            def __init__(self):
+                self.objects = {}
+                self.put_calls = []
 
             def put_object(self, **kwargs):
-                self.uploaded = kwargs
+                self.put_calls.append(kwargs)
+                self.objects[(kwargs["Bucket"], kwargs["Key"])] = kwargs
 
             def head_object(self, Bucket, Key):
+                stored = self.objects[(Bucket, Key)]
                 return {
-                    "ContentLength": len(self.uploaded["Body"]),
-                    "ContentType": self.uploaded["ContentType"],
-                    "Metadata": self.uploaded["Metadata"],
+                    "ContentLength": len(stored["Body"]),
+                    "ContentType": stored["ContentType"],
+                    "Metadata": stored["Metadata"],
                 }
+
+            def delete_object(self, Bucket, Key):
+                self.objects.pop((Bucket, Key), None)
+
+        fake_client = FakeS3Client()
+        staged_responses = {}
+        staged_paths = []
+
+        with override_settings(
+            DIRECT_MEDIA_UPLOADS_ENABLED=True,
+            AWS_STORAGE_BUCKET_NAME="property-media",
+            AWS_DEFAULT_ACL="public-read",
+        ):
+            # Selecting either site image sends it to Chabokan for optimization,
+            # but must not even construct an S3 client or write to Arvan.
+            with patch("listings.direct_uploads.get_s3_client") as get_client:
+                for kind, filename in (
+                    ("site_logo", "logo.png"),
+                    ("site_banner", "banner.png"),
+                ):
+                    response = self.client.post(
+                        reverse("admin_media_upload_image"),
+                        data={
+                            "kind": kind,
+                            "file": self.make_upload(name=filename),
+                        },
+                    )
+                    self.assertEqual(response.status_code, 200)
+                    self.assertTrue(response.json()["deferred"])
+                    staged_responses[kind] = response
+                    payload = signing.loads(
+                        response.json()["token"],
+                        salt=UPLOAD_TOKEN_SALT,
+                        max_age=15 * 60,
+                    )
+                    path = _staged_image_path(payload["stage_id"])
+                    staged_paths.append(path)
+                    self.assertTrue(path.is_file())
+                    with Image.open(path) as optimized:
+                        self.assertEqual(optimized.format, "WEBP")
+                        self.assertLessEqual(max(optimized.size), 1920)
+
+                get_client.assert_not_called()
+
+            with patch(
+                "listings.direct_uploads.get_s3_client",
+                return_value=fake_client,
+            ):
+                commit_response = self.client.post(
+                    reverse("admin_media_upload_commit_images"),
+                    data=json.dumps({
+                        "tokens": [
+                            staged_responses["site_logo"].json()["token"],
+                            staged_responses["site_banner"].json()["token"],
+                        ]
+                    }),
+                    content_type="application/json",
+                )
+
+                self.assertEqual(commit_response.status_code, 200)
+                self.assertEqual(len(fake_client.put_calls), 2)
+
+                expected_prefixes = ("site/", "site/banners/")
+                final_tokens = commit_response.json()["tokens"]
+                self.assertEqual(len(final_tokens), 2)
+                for stored_object, expected_prefix, path in zip(
+                    fake_client.put_calls, expected_prefixes, staged_paths, strict=True
+                ):
+                    self.assertTrue(stored_object["Key"].startswith(expected_prefix))
+                    self.assertTrue(stored_object["Key"].endswith(".webp"))
+                    self.assertEqual(stored_object["ContentType"], "image/webp")
+                    self.assertEqual(stored_object["ACL"], "public-read")
+                    self.assertEqual(
+                        stored_object["Metadata"]["optimized-by"],
+                        "django-webp-v1",
+                    )
+                    self.assertFalse(path.exists())
+
+                for token, kind, stored_object in zip(
+                    final_tokens,
+                    ("site_logo", "site_banner"),
+                    fake_client.put_calls,
+                    strict=True,
+                ):
+                    field = DirectUploadFileField()
+                    field.upload_kind = kind
+                    field.allowed_user_id = self.owner.pk
+                    self.assertEqual(
+                        field.clean(token),
+                        stored_object["Key"],
+                    )
+
+    def test_property_image_is_optimized_locally_without_an_early_arvan_write(self):
+        with override_settings(
+            DIRECT_MEDIA_UPLOADS_ENABLED=True,
+            AWS_STORAGE_BUCKET_NAME="property-media",
+        ):
+            with patch("listings.direct_uploads.get_s3_client") as get_client:
+                response = self.client.post(
+                    reverse("admin_media_upload_image"),
+                    data={"kind": "property_image", "file": self.make_upload()},
+                )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["deferred"])
+        self.assertTrue(payload["token"])
+        get_client.assert_not_called()
+
+        staged_payload = signing.loads(
+            payload["token"],
+            salt=UPLOAD_TOKEN_SALT,
+            max_age=15 * 60,
+        )
+        staged_path = _staged_image_path(staged_payload["stage_id"])
+        self.assertTrue(staged_path.is_file())
+        with Image.open(staged_path) as optimized:
+            self.assertEqual(optimized.format, "WEBP")
+            self.assertLessEqual(max(optimized.size), 1920)
+        staged_path.unlink(missing_ok=True)
+
+    def test_staged_property_images_are_written_to_arvan_only_after_commit(self):
+        class FakeS3Client:
+            def __init__(self):
+                self.objects = {}
+                self.put_calls = []
+
+            def put_object(self, **kwargs):
+                self.put_calls.append(kwargs)
+                self.objects[(kwargs["Bucket"], kwargs["Key"])] = kwargs
+
+            def head_object(self, Bucket, Key):
+                stored = self.objects[(Bucket, Key)]
+                return {
+                    "ContentLength": len(stored["Body"]),
+                    "ContentType": stored["ContentType"],
+                    "Metadata": stored["Metadata"],
+                }
+
+            def delete_object(self, Bucket, Key):
+                self.objects.pop((Bucket, Key), None)
 
         fake_client = FakeS3Client()
         with override_settings(
@@ -324,34 +472,90 @@ class OptimizedImageUploadTests(TestCase):
             AWS_STORAGE_BUCKET_NAME="property-media",
             AWS_DEFAULT_ACL="public-read",
         ):
-            with patch("listings.direct_uploads.get_s3_client", return_value=fake_client):
-                response = self.client.post(
+            with patch("listings.direct_uploads.get_s3_client") as get_client:
+                staged_response = self.client.post(
                     reverse("admin_media_upload_image"),
-                    data={"kind": "site_logo", "file": self.make_upload()},
+                    data={"kind": "property_image", "file": self.make_upload()},
+                )
+                get_client.assert_not_called()
+
+            self.assertEqual(staged_response.status_code, 200)
+            staged_payload = signing.loads(
+                staged_response.json()["token"],
+                salt=UPLOAD_TOKEN_SALT,
+                max_age=15 * 60,
+            )
+            staged_path = _staged_image_path(staged_payload["stage_id"])
+            self.assertTrue(staged_path.is_file())
+
+            with patch(
+                "listings.direct_uploads.get_s3_client",
+                return_value=fake_client,
+            ):
+                commit_response = self.client.post(
+                    reverse("admin_media_upload_commit_images"),
+                    data=json.dumps({"tokens": [staged_response.json()["token"]]}),
+                    content_type="application/json",
                 )
 
-        self.assertEqual(response.status_code, 200)
-        stored_object = fake_client.uploaded
-        self.assertIsNotNone(stored_object)
-        self.assertTrue(stored_object["Key"].endswith(".webp"))
-        self.assertEqual(stored_object["ContentType"], "image/webp")
-        self.assertEqual(stored_object["ACL"], "public-read")
-        self.assertEqual(stored_object["Metadata"]["optimized-by"], "django-webp-v1")
-        with Image.open(BytesIO(stored_object["Body"])) as optimized:
-            self.assertEqual(optimized.format, "WEBP")
-            self.assertLessEqual(max(optimized.size), 1920)
+                self.assertEqual(commit_response.status_code, 200)
+                self.assertEqual(len(fake_client.put_calls), 1)
+                stored_object = fake_client.put_calls[0]
+                self.assertTrue(stored_object["Key"].startswith("properties/images/"))
+                self.assertTrue(stored_object["Key"].endswith(".webp"))
+                self.assertEqual(stored_object["ContentType"], "image/webp")
+                self.assertEqual(stored_object["ACL"], "public-read")
+                self.assertEqual(
+                    stored_object["Metadata"]["optimized-by"],
+                    "django-webp-v1",
+                )
+                self.assertFalse(staged_path.exists())
 
+                final_token = commit_response.json()["tokens"][0]
+                field = DirectUploadFileField()
+                field.upload_kind = "property_image"
+                field.allowed_user_id = self.owner.pk
+                self.assertEqual(field.clean(final_token), stored_object["Key"])
+
+    def test_staged_image_commit_rejects_another_admin_user_without_s3_write(self):
+        staged_payload = {
+            "storage": "staged",
+            "stage_id": "a" * 32,
+            "bucket": "property-media",
+            "key": "properties/images/" + "b" * 32 + ".webp",
+            "size": 20,
+            "content_type": "image/webp",
+            "kind": "property_image",
+            "user_id": self.owner.pk + 100,
+            "optimized_by": "django-webp-v1",
+            "sha256": "0" * 64,
+        }
+        token = signing.dumps(staged_payload, salt=UPLOAD_TOKEN_SALT)
         with override_settings(
             DIRECT_MEDIA_UPLOADS_ENABLED=True,
             AWS_STORAGE_BUCKET_NAME="property-media",
         ):
-            with patch("listings.direct_uploads.get_s3_client", return_value=fake_client):
-                verified_key = validate_direct_upload_token(
-                    response.json()["token"],
-                    expected_kind="site_logo",
-                    expected_user_id=self.owner.pk,
+            with patch("listings.direct_uploads.get_s3_client") as get_client:
+                response = self.client.post(
+                    reverse("admin_media_upload_commit_images"),
+                    data=json.dumps({"tokens": [token]}),
+                    content_type="application/json",
                 )
-        self.assertEqual(verified_key, stored_object["Key"])
+        self.assertEqual(response.status_code, 400)
+        get_client.assert_not_called()
+
+    def test_deferred_image_mode_uses_server_image_processing_not_video_upload(self):
+        script = (
+            Path(settings.BASE_DIR)
+            / "static"
+            / "listings"
+            / "js"
+            / "direct_s3_upload.js"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn('uploadMode === "server-image-deferred"', script)
+        self.assertIn('tokenField.dataset.uploadState = "staged"', script)
+        self.assertIn("commitDeferredImages(form, event.submitter || null, stagedTokens)", script)
 
     def test_user_without_image_model_permission_cannot_upload_to_arvan(self):
         manager = User.objects.create_user(

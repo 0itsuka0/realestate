@@ -1,8 +1,18 @@
+from pathlib import Path
+
+from django.conf import settings
 from django.contrib.auth.models import Permission, User
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from listings.models import ContactItem, Property, PropertyImage, SocialLink, Ticket
+from listings.models import (
+    ContactItem,
+    Property,
+    PropertyImage,
+    SiteSettings,
+    SocialLink,
+    Ticket,
+)
 
 
 class ManagerAdminTests(TestCase):
@@ -138,6 +148,8 @@ class ManagerAdminTests(TestCase):
         self.assertContains(index, "فایل‌های ملکی")
         self.assertNotContains(index, "تیکت‌ها")
         self.assertNotContains(index, "مدیریت مدیران")
+        self.assertNotContains(index, reverse("backup_center"))
+        self.assertNotContains(index, "پشتیبان‌گیری و بازیابی")
 
 class OwnerAccountTests(TestCase):
     def setUp(self):
@@ -281,6 +293,38 @@ class AdminPresentationTests(TestCase):
         # The changelist must load the JS that colors its editable status field.
         self.assertContains(response, "listings/js/property_admin.js")
 
+    def test_property_add_form_marks_gallery_and_video_poster_images_as_deferred(self):
+        with override_settings(DIRECT_MEDIA_UPLOADS_ENABLED=True):
+            response = self.client.get(reverse("admin:listings_property_add"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-upload-mode="server-image-deferred"')
+        self.assertContains(response, 'data-upload-kind="property_image"')
+        self.assertContains(response, 'data-upload-kind="video_poster"')
+        self.assertContains(
+            response,
+            f'data-upload-commit-url="{reverse("admin_media_upload_commit_images")}"',
+        )
+
+    def test_site_settings_logo_and_banner_fields_use_deferred_image_uploads(self):
+        with override_settings(DIRECT_MEDIA_UPLOADS_ENABLED=True):
+            site_settings = SiteSettings.load()
+            response = self.client.get(
+                reverse(
+                    "admin:listings_sitesettings_change",
+                    args=[site_settings.pk],
+                )
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-upload-mode="server-image-deferred"')
+        self.assertContains(response, 'data-upload-kind="site_logo"')
+        self.assertContains(response, 'data-upload-kind="site_banner"')
+        self.assertContains(
+            response,
+            f'data-upload-commit-url="{reverse("admin_media_upload_commit_images")}"',
+        )
+
     def test_property_change_form_does_not_prefetch_images_already_loaded_by_inline(self):
         prop = Property.objects.create(
             title="ملک فرم ویرایش",
@@ -315,12 +359,23 @@ class AdminPresentationTests(TestCase):
         detail_tags = [part.split(">", 1)[0] for part in filter_panel.split("<details")[1:]]
         self.assertTrue(all(" open" not in tag for tag in detail_tags))
 
-    def test_sidebar_section_titles_are_plain_text_not_links(self):
+    def test_sidebar_flattens_models_and_places_backup_after_managers(self):
         response = self.client.get(reverse("admin:listings_property_changelist"))
         self.assertEqual(response.status_code, 200)
+
         content = response.content.decode()
-        self.assertIn('<span class="section">فایل‌های ملکی</span>', content)
-        self.assertNotIn('<a href="" class="section">فایل‌های ملکی</a>', content)
+        sidebar = content.split('id="nav-sidebar"', 1)[1].split("</nav>", 1)[0]
+        self.assertIn('class="admin-sidebar-menu"', sidebar)
+        self.assertNotIn("<caption", sidebar)
+        self.assertNotIn("مدیریت مدیران", sidebar)
+
+        managers_url = reverse("admin:auth_user_changelist")
+        backup_url = reverse("backup_center")
+        self.assertLess(
+            sidebar.index(f'href="{managers_url}"'),
+            sidebar.index(f'href="{backup_url}"'),
+        )
+        self.assertIn("پشتیبان‌گیری و بازیابی", sidebar)
 
 class ContactManagementInterfaceTests(TestCase):
     def setUp(self):
@@ -342,6 +397,14 @@ class ContactManagementInterfaceTests(TestCase):
         self.assertContains(response, "data-icon-sprite")
         self.assertContains(response, 'data-icon="headset"')
         self.assertContains(response, "تقویم و زمان مراجعه")
+
+    def test_contact_icon_picker_handles_new_inline_rows_without_enhancing_template(self):
+        picker_script = (
+            Path(settings.BASE_DIR) / "static" / "admin" / "js" / "contact_icon_picker.js"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn('select.closest(".empty-form")', picker_script)
+        self.assertIn('document.addEventListener("formset:added"', picker_script)
 
     def test_contact_item_icon_choices_include_varied_contact_categories(self):
         choices = dict(ContactItem.TYPE_CHOICES)

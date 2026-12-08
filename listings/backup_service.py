@@ -18,6 +18,7 @@ from pathlib import Path, PurePosixPath
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from django.core.exceptions import FieldDoesNotExist
 from django.apps import apps
 from django.conf import settings
 from django.db import connections
@@ -153,7 +154,7 @@ def build_arvan_inventory_text(snapshot_path: Path) -> tuple[str, int, int]:
                     property_field = model._meta.get_field("property")
                     if property_field.concrete and property_field.is_relation:
                         property_column = property_field.column
-                except LookupError:
+                except FieldDoesNotExist:
                     pass
 
                 columns = [model._meta.pk.column]
