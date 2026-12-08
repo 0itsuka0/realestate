@@ -18,8 +18,10 @@ from pathlib import Path, PurePosixPath
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from django.apps import apps
 from django.conf import settings
 from django.db import connections
+from django.db.models.fields.files import FileField
 
 MAGIC = b"REALBK1\n"
 FORMAT_NAME = "realestate-local-backup"
@@ -104,6 +106,157 @@ def _sha256_file(path: Path) -> tuple[str, int]:
             digest.update(chunk)
             size += len(chunk)
     return digest.hexdigest(), size
+
+
+
+def _quote_sqlite_identifier(value: str) -> str:
+    """Quote a trusted Django-generated SQLite identifier."""
+    return '"' + value.replace('"', '""') + '"'
+
+
+def build_arvan_inventory_text(snapshot_path: Path) -> tuple[str, int, int]:
+    """Describe S3 object keys referenced by the exact SQLite backup snapshot.
+
+    This reads FileField values from the snapshot only. It deliberately makes no
+    S3 GET, HEAD, or ListObjects requests and does not claim that each object
+    currently exists in the bucket.
+    """
+    generated_at = datetime.now(timezone.utc).isoformat()
+    backend = getattr(settings, "MEDIA_STORAGE_BACKEND", "filesystem")
+    bucket = getattr(settings, "AWS_STORAGE_BUCKET_NAME", "") or "(not configured)"
+    records = []
+
+    if backend == "s3":
+        connection = sqlite3.connect(str(snapshot_path), timeout=30)
+        try:
+            available_tables = {
+                row[0]
+                for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                )
+            }
+            listings_config = apps.get_app_config("listings")
+            for model in listings_config.get_models():
+                if model._meta.abstract or model._meta.proxy:
+                    continue
+                file_fields = [
+                    field
+                    for field in model._meta.concrete_fields
+                    if isinstance(field, FileField)
+                ]
+                table_name = model._meta.db_table
+                if not file_fields or table_name not in available_tables:
+                    continue
+
+                property_column = None
+                try:
+                    property_field = model._meta.get_field("property")
+                    if property_field.concrete and property_field.is_relation:
+                        property_column = property_field.column
+                except LookupError:
+                    pass
+
+                columns = [model._meta.pk.column]
+                if property_column and property_column not in columns:
+                    columns.append(property_column)
+                for field in file_fields:
+                    if field.column not in columns:
+                        columns.append(field.column)
+
+                query = (
+                    "SELECT "
+                    + ", ".join(_quote_sqlite_identifier(column) for column in columns)
+                    + " FROM "
+                    + _quote_sqlite_identifier(table_name)
+                )
+                indexes = {column: index for index, column in enumerate(columns)}
+                for row in connection.execute(query):
+                    record_id = row[indexes[model._meta.pk.column]]
+                    property_id = (
+                        row[indexes[property_column]] if property_column else None
+                    )
+                    for field in file_fields:
+                        object_key = row[indexes[field.column]]
+                        if object_key:
+                            records.append(
+                                {
+                                    "object_key": str(object_key),
+                                    "model": model._meta.label,
+                                    "field": field.name,
+                                    "record_id": record_id,
+                                    "property_id": property_id,
+                                }
+                            )
+        finally:
+            connection.close()
+
+    records.sort(
+        key=lambda item: (
+            item["object_key"],
+            item["model"],
+            item["field"],
+            str(item["record_id"]),
+        )
+    )
+    unique_keys = {item["object_key"] for item in records}
+    lines = [
+        "فهرست ارجاعات فایل‌های Object Storage در نسخه پشتیبان املاک",
+        f"زمان تولید (UTC): {generated_at}",
+        f"نوع ذخیره‌سازی: {backend}",
+        f"نام Bucket: {bucket}",
+        "",
+        "این فهرست از مقادیر FileField در همان snapshot دیتابیسِ داخل نسخه پشتیبان استخراج شده است.",
+        "محتوای Objectها دانلود نشده و وجود فیزیکی هر کلید در Bucket با درخواست HEAD یا List بررسی نشده است.",
+        "بنابراین این فایل، مرجع دقیق کلیدهای ثبت‌شده در دیتابیس است؛ نه گزارش تأیید وجود فیزیکی Objectها.",
+        "",
+        f"تعداد ارجاعات دیتابیس: {len(records)}",
+        f"تعداد کلیدهای یکتا: {len(unique_keys)}",
+        "",
+        "جزئیات (هر خط یک ارجاع مستقل از دیتابیس، با قالب JSON):",
+    ]
+    if backend != "s3":
+        lines.append("ذخیره‌سازی S3 آروان فعال نیست؛ در این snapshot ارجاعی به Object Storage آروان ثبت نشده است.")
+    elif not records:
+        lines.append("هیچ کلید فایل رسانه‌ای در فیلدهای FileField مدل‌های listings پیدا نشد.")
+    else:
+        lines.extend(
+            json.dumps(item, ensure_ascii=False, sort_keys=True) for item in records
+        )
+    return "\n".join(lines) + "\n", len(records), len(unique_keys)
+
+
+def create_backup_download_package(
+    encrypted_path: Path,
+    inventory_path: Path,
+    package_path: Path,
+    backup_filename: str,
+    inventory_filename: str,
+) -> Path:
+    """Package the encrypted backup and its plaintext sidecar as sibling files."""
+    if (
+        not encrypted_path.is_file()
+        or not inventory_path.is_file()
+        or Path(backup_filename).name != backup_filename
+        or Path(inventory_filename).name != inventory_filename
+        or not backup_filename.endswith(".rebackup")
+        or not inventory_filename.endswith(".txt")
+        or backup_filename == inventory_filename
+    ):
+        raise BackupError("فایل‌های بسته پشتیبان یا نام آن‌ها معتبر نیستند.")
+
+    try:
+        with zipfile.ZipFile(
+            package_path, "w", compression=zipfile.ZIP_STORED, allowZip64=True
+        ) as package:
+            package.write(encrypted_path, arcname=backup_filename)
+            package.write(inventory_path, arcname=inventory_filename)
+        with zipfile.ZipFile(package_path, "r") as package:
+            if package.testzip():
+                raise BackupError("بسته دانلودی پشتیبان در بررسی سلامت خطا دارد.")
+    except (OSError, zipfile.BadZipFile) as exc:
+        package_path.unlink(missing_ok=True)
+        raise BackupError("ساخت بسته دانلودی پشتیبان ناموفق بود.") from exc
+    return package_path
 
 
 def _check_sqlite(path: Path) -> None:
@@ -386,11 +539,25 @@ def create_encrypted_backup(password: str) -> tuple[Path, Path, dict]:
     snapshot_path = workspace / "snapshot.sqlite3"
     zip_path = workspace / "backup.zip"
     encrypted_path = workspace / "realestate-backup.rebackup"
+    inventory_path = workspace / "arvan-object-inventory.txt"
     try:
         _create_sqlite_snapshot(database_path, snapshot_path)
         summary = _build_zip(snapshot_path, zip_path)
+        inventory_text, inventory_references, inventory_unique_keys = (
+            build_arvan_inventory_text(snapshot_path)
+        )
+        inventory_path.write_text(inventory_text, encoding="utf-8")
+        try:
+            inventory_path.chmod(0o600)
+        except OSError:
+            pass
         encrypt_file(zip_path, encrypted_path, password)
-        summary["encrypted_size"] = encrypted_path.stat().st_size
+        encrypted_size = encrypted_path.stat().st_size
+        if encrypted_size > max_backup_bytes():
+            raise BackupError("حجم فایل رمزگذاری‌شده از سقف مجاز آپلود/بازیابی بیشتر است.")
+        summary["encrypted_size"] = encrypted_size
+        summary["arvan_inventory_references"] = inventory_references
+        summary["arvan_inventory_unique_keys"] = inventory_unique_keys
         return encrypted_path, workspace, summary
     except Exception:
         shutil.rmtree(workspace, ignore_errors=True)

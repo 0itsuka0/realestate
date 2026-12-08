@@ -19,6 +19,7 @@ from .backup_service import (
     DEFAULT_UPLOAD_CHUNK_SIZE,
     apply_restore,
     cleanup_workspace,
+    create_backup_download_package,
     create_encrypted_backup,
     decrypt_file,
     extract_and_validate_backup,
@@ -92,16 +93,37 @@ def download_backup(request):
         context["title"] = "پشتیبان‌گیری و بازیابی"
         return render(request, "admin/backup_restore.html", context, status=400)
 
-    filename = "realestate-backup-" + time.strftime("%Y%m%d-%H%M%S") + ".rebackup"
+    timestamp = time.strftime("%Y%m%d-%H%M%S")
+    backup_filename = f"realestate-backup-{timestamp}.rebackup"
+    inventory_filename = f"realestate-backup-{timestamp}-arvan-files.txt"
+    package_path = workspace / "realestate-backup-package.zip"
+    try:
+        create_backup_download_package(
+            encrypted_path,
+            workspace / "arvan-object-inventory.txt",
+            package_path,
+            backup_filename,
+            inventory_filename,
+        )
+    except BackupError as exc:
+        shutil.rmtree(workspace, ignore_errors=True)
+        messages.error(request, str(exc))
+        context = admin_site.each_context(request)
+        context["title"] = "پشتیبان‌گیری و بازیابی"
+        return render(request, "admin/backup_restore.html", context, status=500)
+
     response = FileResponse(
-        encrypted_path.open("rb"),
+        package_path.open("rb"),
         as_attachment=True,
-        filename=filename,
-        content_type="application/octet-stream",
+        filename=f"realestate-backup-package-{timestamp}.zip",
+        content_type="application/zip",
     )
     response["Cache-Control"] = "private, no-store, max-age=0"
     response["X-Content-Type-Options"] = "nosniff"
     response["X-Backup-Database-Bytes"] = str(summary["database_size"])
+    response["X-Backup-Arvan-Object-References"] = str(
+        summary["arvan_inventory_references"]
+    )
     response._resource_closers.append(
         lambda: shutil.rmtree(workspace, ignore_errors=True)
     )

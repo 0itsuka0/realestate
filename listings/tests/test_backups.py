@@ -1,6 +1,7 @@
 import shutil
 import sqlite3
 import tempfile
+import zipfile
 from pathlib import Path
 
 from django.contrib.auth.models import User
@@ -9,6 +10,8 @@ from django.urls import reverse
 
 from listings.backup_service import (
     BackupError,
+    build_arvan_inventory_text,
+    create_backup_download_package,
     create_encrypted_backup,
     decrypt_file,
     extract_and_validate_backup,
@@ -57,6 +60,7 @@ class BackupArchiveTests(SimpleTestCase):
         try:
             self.assertTrue(encrypted_path.read_bytes().startswith(b"REALBK1\n"))
             self.assertEqual(summary["media_file_count"], 1)
+            self.assertTrue((workspace / "arvan-object-inventory.txt").is_file())
             decrypted = workspace / "restored.zip"
             decrypt_file(encrypted_path, decrypted, password)
             extracted = workspace / "verified"
@@ -94,6 +98,97 @@ class BackupArchiveTests(SimpleTestCase):
 
             _check_sqlite(other)
 
+
+
+    def test_arvan_inventory_uses_file_keys_from_database_snapshot_without_s3_calls(self):
+        from listings.models import PropertyImage
+
+        table = PropertyImage._meta.db_table
+        file_fields = [
+            field
+            for field in PropertyImage._meta.concrete_fields
+            if field.get_internal_type() in {"FileField", "ImageField"}
+        ]
+        property_field = PropertyImage._meta.get_field("property")
+        columns = [PropertyImage._meta.pk.column, property_field.column]
+        columns.extend(field.column for field in file_fields)
+        definitions = []
+        for column in columns:
+            definition = f'"{column}" '
+            definition += (
+                "INTEGER PRIMARY KEY"
+                if column == PropertyImage._meta.pk.column
+                else "TEXT"
+            )
+            definitions.append(definition)
+
+        snapshot = self.root / "inventory-snapshot.sqlite3"
+        connection = sqlite3.connect(snapshot)
+        try:
+            connection.execute(
+                f'CREATE TABLE "{table}" ({", ".join(definitions)})'
+            )
+            values = [71, "42"]
+            expected_keys = {}
+            for field in file_fields:
+                key = f"properties/test/{field.name}-71.webp"
+                values.append(key)
+                expected_keys[field.name] = key
+            placeholders = ", ".join("?" for _ in columns)
+            quoted_columns = ", ".join(f'"{column}"' for column in columns)
+            connection.execute(
+                f'INSERT INTO "{table}" ({quoted_columns}) VALUES ({placeholders})',
+                values,
+            )
+            connection.commit()
+        finally:
+            connection.close()
+
+        with override_settings(
+            MEDIA_STORAGE_BACKEND="s3",
+            AWS_STORAGE_BUCKET_NAME="realestate-test-bucket",
+        ):
+            inventory, reference_count, unique_count = build_arvan_inventory_text(snapshot)
+
+        self.assertEqual(reference_count, len(file_fields))
+        self.assertEqual(unique_count, len(expected_keys))
+        self.assertIn("realestate-test-bucket", inventory)
+        self.assertIn("وجود فیزیکی هر کلید در Bucket", inventory)
+        for key in expected_keys.values():
+            self.assertIn(key, inventory)
+
+    def test_download_package_keeps_inventory_as_a_sibling_of_encrypted_backup(self):
+        encrypted_path, workspace, _summary = create_encrypted_backup(
+            "download-package-password-2026"
+        )
+        try:
+            inventory_path = workspace / "arvan-object-inventory.txt"
+            package_path = workspace / "download-package.zip"
+            create_backup_download_package(
+                encrypted_path,
+                inventory_path,
+                package_path,
+                "realestate-backup-test.rebackup",
+                "realestate-backup-test-arvan-files.txt",
+            )
+            with zipfile.ZipFile(package_path, "r") as package:
+                self.assertEqual(
+                    package.namelist(),
+                    [
+                        "realestate-backup-test.rebackup",
+                        "realestate-backup-test-arvan-files.txt",
+                    ],
+                )
+                encrypted_copy = workspace / "package-copy.rebackup"
+                encrypted_copy.write_bytes(
+                    package.read("realestate-backup-test.rebackup")
+                )
+            decrypted = workspace / "package-backup.zip"
+            decrypt_file(encrypted_copy, decrypted, "download-package-password-2026")
+            with zipfile.ZipFile(decrypted, "r") as backup_archive:
+                self.assertNotIn("arvan-object-inventory.txt", backup_archive.namelist())
+        finally:
+            shutil.rmtree(workspace, ignore_errors=True)
 
     def _create_verified_restore_source(self, password):
         encrypted_path, workspace, _summary = create_encrypted_backup(password)

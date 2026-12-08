@@ -26,15 +26,15 @@
         <section class="backup-card">
             <div class="backup-card-icon" aria-hidden="true">↓</div>
             <h2>تهیه نسخه پشتیبان</h2>
-            <p>از دیتابیس SQLite و تمام فایل‌های محلی پوشه رسانه یک فایل رمزگذاری‌شده تهیه و دانلود می‌شود. هیچ فایلی از Object Storage آروان دریافت نمی‌شود.</p>
+            <p>از دیتابیس SQLite و فایل‌های محلی رسانه یک نسخه رمزگذاری‌شده تهیه می‌شود. یک بسته ZIP دانلود خواهد شد که فایل پشتیبان و فهرست جداگانه ارجاعات رسانه‌ای آروان را کنار هم قرار می‌دهد.</p>
             <form method="post" action="{% url 'backup_download' %}" class="backup-form">
                 {% csrf_token %}
                 <label for="backup-password">رمز عبور رمزگذاری نسخه پشتیبان</label>
                 <input id="backup-password" name="password" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required>
                 <label for="backup-password-confirm">تکرار رمز عبور</label>
                 <input id="backup-password-confirm" name="password_confirm" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required>
-                <p class="backup-help">رمز عبور در سرور ذخیره نمی‌شود. برای بازیابی همین فایل، باید آن را به خاطر داشته باشید.</p>
-                <button class="button button-primary" type="submit">تهیه و دانلود نسخه پشتیبان</button>
+                <p class="backup-help">رمز عبور در سرور ذخیره نمی‌شود. پس از دانلود، بسته ZIP را استخراج کنید؛ فایل .rebackup نسخه رمزگذاری‌شده است و فایل TXT فهرست کلیدهای رسانه‌ای ثبت‌شده در همان snapshot دیتابیس است. محتوای فایل‌های آروان دانلود نمی‌شود.</p>
+                <button class="button button-primary" type="submit">تهیه و دانلود بسته پشتیبان</button>
             </form>
         </section>
 
@@ -46,7 +46,7 @@
             data-abort-url="{% url 'backup_upload_abort' %}">
             <div class="backup-card-icon" aria-hidden="true">↻</div>
             <h2>بازیابی نسخه پشتیبان</h2>
-            <p>فایل پشتیبان قبلی را انتخاب کنید. ابتدا رمزگشایی و سلامت آن بررسی می‌شود؛ جایگزینی اطلاعات فقط پس از تأیید نهایی شما انجام خواهد شد.</p>
+            <p>ابتدا بسته ZIP پشتیبان را در دستگاه خود استخراج کنید و سپس فایل .rebackup داخل آن را انتخاب کنید. ابتدا رمزگشایی و سلامت فایل بررسی می‌شود؛ جایگزینی اطلاعات فقط پس از تأیید نهایی شما انجام خواهد شد.</p>
             <form id="restore-form" class="backup-form">
                 {% csrf_token %}
                 <label for="restore-file">فایل پشتیبان</label>
