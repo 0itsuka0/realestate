@@ -286,6 +286,15 @@ class AdminPresentationTests(TestCase):
         # The changelist must load the JS that colors its editable status field.
         self.assertContains(response, "listings/js/property_admin.js")
 
+    def test_property_add_form_marks_gallery_and_video_poster_images_as_deferred(self):
+        response = self.client.get(reverse("admin:listings_property_add"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-upload-mode="server-image-deferred"')
+        self.assertContains(
+            response,
+            f'data-upload-commit-url="{reverse("admin_media_upload_commit_images")}"',
+        )
+
     def test_property_change_form_does_not_prefetch_images_already_loaded_by_inline(self):
         prop = Property.objects.create(
             title="ملک فرم ویرایش",

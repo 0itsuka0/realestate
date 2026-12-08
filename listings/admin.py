@@ -28,6 +28,7 @@ from .direct_uploads import (
     DirectUploadClearableFileInput,
     DirectUploadFileField,
     DirectUploadModelForm,
+    DEFERRED_IMAGE_KINDS,
     UPLOAD_KINDS,
     upload_kind_for_field,
 )
@@ -65,15 +66,22 @@ class DirectUploadAdminMixin:
                 "admin_media_upload_image" if is_image else "admin_media_upload_intent"
             )
             kwargs["form_class"] = DirectUploadFileField
-            kwargs["widget"] = DirectUploadClearableFileInput(
-                attrs={
-                    "data-upload-kind": upload_kind,
-                    "data-upload-mode": "server-image" if is_image else "direct-s3",
-                    "data-upload-url": reverse(upload_url_name),
-                    "data-upload-max-bytes": str(UPLOAD_KINDS[upload_kind]["max_size"]),
-                    "accept": accept,
-                }
-            )
+            widget_attrs = {
+                "data-upload-kind": upload_kind,
+                "data-upload-mode": (
+                    "server-image-deferred"
+                    if upload_kind in DEFERRED_IMAGE_KINDS
+                    else ("server-image" if is_image else "direct-s3")
+                ),
+                "data-upload-url": reverse(upload_url_name),
+                "data-upload-max-bytes": str(UPLOAD_KINDS[upload_kind]["max_size"]),
+                "accept": accept,
+            }
+            if upload_kind in DEFERRED_IMAGE_KINDS:
+                widget_attrs["data-upload-commit-url"] = reverse(
+                    "admin_media_upload_commit_images"
+                )
+            kwargs["widget"] = DirectUploadClearableFileInput(attrs=widget_attrs)
             formfield = super().formfield_for_dbfield(db_field, request, **kwargs)
             if formfield is not None:
                 formfield.upload_kind = upload_kind

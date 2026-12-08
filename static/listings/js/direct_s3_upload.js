@@ -113,7 +113,19 @@
             tokenField.value = response.token;
             input.value = "";
             failedInputs.delete(input);
-            finishSuccess(input, "نسخهٔ WebP تصویر در آروان ذخیره شد.");
+            if (response.deferred === true) {
+                tokenField.dataset.uploadState = "staged";
+                tokenField.dataset.uploadCommitUrl =
+                    input.getAttribute("data-upload-commit-url") || "";
+                finishSuccess(
+                    input,
+                    "تصویر بهینه شد؛ هنگام زدن «ذخیره» به آروان منتقل می‌شود."
+                );
+            } else {
+                delete tokenField.dataset.uploadState;
+                delete tokenField.dataset.uploadCommitUrl;
+                finishSuccess(input, "نسخهٔ WebP تصویر در آروان ذخیره شد.");
+            }
         };
 
         request.onerror = function () {
@@ -229,6 +241,8 @@
 
         // A new choice invalidates any older token before processing starts.
         tokenField.value = "";
+        delete tokenField.dataset.uploadState;
+        delete tokenField.dataset.uploadCommitUrl;
         failedInputs.delete(input);
         activeUploads += 1;
         input.disabled = true;
@@ -250,15 +264,134 @@
         if (file) uploadFile(input, file);
     });
 
+    function inputForTokenField(tokenField) {
+        if (!tokenField.form || !tokenField.name) return null;
+        var inputName = tokenField.name.replace(/__direct_upload$/, "");
+        return tokenField.form.elements.namedItem(inputName);
+    }
+
+    function commitDeferredImages(form, submitter, tokenFields) {
+        var endpoint = tokenFields[0].dataset.uploadCommitUrl;
+        if (
+            !endpoint ||
+            tokenFields.some(function (field) {
+                return field.dataset.uploadCommitUrl !== endpoint;
+            })
+        ) {
+            window.alert("نشانی انتقال تصاویر آماده نیست. صفحه را تازه‌سازی و دوباره تلاش کنید.");
+            return;
+        }
+
+        tokenFields.forEach(function (tokenField) {
+            var input = inputForTokenField(tokenField);
+            if (input) setStatus(input, "در حال انتقال تصویر بهینه‌شده به آروان…", false);
+        });
+
+        var request = new XMLHttpRequest();
+        request.open("POST", endpoint, true);
+        request.setRequestHeader("Content-Type", "application/json");
+        var csrfField = form.elements.namedItem("csrfmiddlewaretoken");
+        var csrfToken = getCookie("csrftoken") || (csrfField && csrfField.value) || "";
+        if (csrfToken) request.setRequestHeader("X-CSRFToken", csrfToken);
+
+        request.onload = function () {
+            var response;
+            try {
+                response = JSON.parse(request.responseText);
+            } catch (error) {
+                response = {};
+            }
+
+            if (
+                request.status < 200 ||
+                request.status >= 300 ||
+                !Array.isArray(response.tokens) ||
+                response.tokens.length !== tokenFields.length
+            ) {
+                var message = response.error || "انتقال تصویرهای بهینه‌شده به آروان ناموفق بود.";
+                tokenFields.forEach(function (tokenField) {
+                    var input = inputForTokenField(tokenField);
+                    if (input) setStatus(input, message, true);
+                });
+                form.dataset.directUploadCommitInProgress = "false";
+                window.alert(message);
+                return;
+            }
+
+            tokenFields.forEach(function (tokenField, index) {
+                tokenField.value = response.tokens[index];
+                delete tokenField.dataset.uploadState;
+                delete tokenField.dataset.uploadCommitUrl;
+                var input = inputForTokenField(tokenField);
+                if (input) {
+                    setStatus(input, "تصویر بهینه‌شده برای ثبت آماده است.", false);
+                }
+            });
+
+            form.dataset.directUploadResume = "true";
+            if (submitter && typeof form.requestSubmit === "function") {
+                form.requestSubmit(submitter);
+            } else if (typeof form.requestSubmit === "function") {
+                form.requestSubmit();
+            } else {
+                form.submit();
+            }
+        };
+
+        request.onerror = function () {
+            tokenFields.forEach(function (tokenField) {
+                var input = inputForTokenField(tokenField);
+                if (input) {
+                    setStatus(
+                        input,
+                        "ارتباط با سرور برای انتقال تصویر به آروان برقرار نشد.",
+                        true
+                    );
+                }
+            });
+            form.dataset.directUploadCommitInProgress = "false";
+            window.alert("ارتباط با سرور برای انتقال تصویر به آروان برقرار نشد.");
+        };
+
+        request.send(JSON.stringify({
+            tokens: tokenFields.map(function (tokenField) {
+                return tokenField.value;
+            })
+        }));
+    }
+
     document.addEventListener("submit", function (event) {
+        var form = event.target;
+        if (!form || !form.querySelectorAll) return;
+
+        var stagedTokens = Array.from(
+            form.querySelectorAll(
+                'input[data-direct-upload-token][data-upload-state="staged"]'
+            )
+        );
+
+        if (form.dataset.directUploadResume === "true" && stagedTokens.length === 0) {
+            delete form.dataset.directUploadResume;
+            delete form.dataset.directUploadCommitInProgress;
+            return;
+        }
+        delete form.dataset.directUploadResume;
+
         if (activeUploads > 0) {
             event.preventDefault();
-            window.alert("بارگذاری فایل‌ها هنوز کامل نشده است. پس از پایان بارگذاری دوباره ذخیره کنید.");
+            window.alert("بهینه‌سازی تصویرها هنوز کامل نشده است. پس از پایان دوباره ذخیره کنید.");
             return;
         }
         if (failedInputs.size > 0) {
             event.preventDefault();
             window.alert("حداقل یک فایل بارگذاری نشده است. خطاهای کنار فیلدها را اصلاح کنید.");
+            return;
         }
+        if (!stagedTokens.length) return;
+
+        event.preventDefault();
+        if (form.dataset.directUploadCommitInProgress === "true") return;
+        form.dataset.directUploadCommitInProgress = "true";
+        commitDeferredImages(form, event.submitter || null, stagedTokens);
     }, true);
 })();
