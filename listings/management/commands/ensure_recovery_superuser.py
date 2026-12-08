@@ -56,9 +56,9 @@ class Command(BaseCommand):
                 "before deploying. DJANGO_RECOVERY_SUPERUSER_EMAIL is optional."
             )
 
-        if len(password) < 16:
+        if len(password) < 9:
             raise CommandError(
-                "DJANGO_RECOVERY_SUPERUSER_PASSWORD must contain at least 16 characters."
+                "DJANGO_RECOVERY_SUPERUSER_PASSWORD must contain at least 9 characters."
             )
         if len(password.encode("utf-8")) > 1024:
             raise CommandError(

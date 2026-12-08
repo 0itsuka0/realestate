@@ -125,8 +125,19 @@ class RecoverySuperuserBootstrapTests(TestCase):
 
         self.assertEqual(User.objects.count(), 0)
 
+
+    def test_nine_character_recovery_password_is_accepted(self):
+        password = "K7!mQ2@xP"
+        self.assertEqual(len(password), 9)
+
+        self.run_bootstrap(password=password)
+
+        recovery_user = User.objects.get(username="site_recovery")
+        self.assertTrue(recovery_user.is_superuser)
+        self.assertTrue(recovery_user.check_password(password))
+
     def test_weak_recovery_password_is_rejected(self):
-        with self.assertRaisesMessage(CommandError, "at least 16 characters"):
+        with self.assertRaisesMessage(CommandError, "at least 9 characters"):
             self.run_bootstrap(password="too-short")
 
         self.assertEqual(User.objects.count(), 0)

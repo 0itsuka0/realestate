@@ -45,7 +45,7 @@ python manage.py collectstatic --noinput
 - اگر نام کاربری رزروشده از قبل متعلق به یک حساب باشد، فرمان آن حساب را ارتقا، فعال یا بازنشانی نمی‌کند و با خطا متوقف می‌شود.
 - اگر اطلاعات لازم تنظیم نشده باشد یا رمز عبور ضعیف باشد، Pre-start با خطای روشن متوقف می‌شود تا Deploy بی‌صدا بدون امکان ورود مالک ادامه پیدا نکند.
 
-این حساب فقط برای دسترسی اضطراری است؛ رمز واقعی را در تنظیمات محرمانهٔ سرویس چابکان وارد کنید و هرگز آن را در Git، کد، فایل `.env.example` یا لاگ‌ها قرار ندهید. نام کاربری باید اختصاصی و رزروشده باشد و حداقل ۱۶ نویسه رمز عبور قوی و تصادفی انتخاب شود. ایمیل اختیاری است.
+این حساب فقط برای دسترسی اضطراری است؛ رمز واقعی را در تنظیمات محرمانهٔ سرویس چابکان وارد کنید و هرگز آن را در Git، کد، فایل `.env.example` یا لاگ‌ها قرار ندهید. نام کاربری باید اختصاصی و رزروشده باشد و حداقل ۹ نویسه رمز عبور قوی و تصادفی انتخاب شود. ایمیل اختیاری است.
 
 پس از ایجاد حساب، تغییر رمز آن از داخل پنل، رمز ذخیره‌شده در محیط چابکان را تغییر نمی‌دهد. اگر دیتابیس در آینده کاملاً حذف شود، حساب بازیابی با رمز موجود در متغیر محیطی دوباره ساخته خواهد شد؛ بنابراین در صورت چرخش رمز، مقدار متغیر محرمانهٔ چابکان را نیز هم‌زمان به‌روزرسانی کنید.
 
@@ -54,7 +54,7 @@ python manage.py collectstatic --noinput
 ```dotenv
 DJANGO_RECOVERY_SUPERUSER_USERNAME=site_recovery
 DJANGO_RECOVERY_SUPERUSER_EMAIL=
-DJANGO_RECOVERY_SUPERUSER_PASSWORD=<strong-random-password-of-at-least-16-characters>
+DJANGO_RECOVERY_SUPERUSER_PASSWORD=<strong-random-password-of-at-least-9-characters>
 ```
 
 در اولین Deploy پس از افزودن این قابلیت، اگر دیتابیس هیچ Superuser فعالی نداشته باشد، باید این سه متغیر (به‌جز ایمیل اختیاری) پیش از Deploy تنظیم شوند؛ در غیر این صورت Pre-start عمداً شکست می‌خورد. در Deployهای بعدی، تا وقتی حداقل یک Superuser فعال وجود دارد، رمز محیطی خوانده یا روی حساب‌ها اعمال نمی‌شود.
@@ -165,7 +165,7 @@ DJANGO_STATIC_ROOT=/app/staticfiles
 # Store the password as a private service variable; never commit its real value.
 DJANGO_RECOVERY_SUPERUSER_USERNAME=site_recovery
 DJANGO_RECOVERY_SUPERUSER_EMAIL=
-DJANGO_RECOVERY_SUPERUSER_PASSWORD=<strong-random-password-of-at-least-16-characters>
+DJANGO_RECOVERY_SUPERUSER_PASSWORD=<strong-random-password-of-at-least-9-characters>
 
 DJANGO_MEDIA_STORAGE_BACKEND=s3
 DJANGO_DIRECT_MEDIA_UPLOADS=True
