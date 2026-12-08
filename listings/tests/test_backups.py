@@ -610,7 +610,7 @@ class BackupAdminAccessTests(TestCase):
         self.assertContains(response, "تهیه نسخه پشتیبان")
         self.assertContains(response, "بازیابی نسخه پشتیبان")
         self.assertContains(response, 'id="backup-operation-notifications"', html=False)
-        self.assertContains(response, 'target="backup-download-frame"', html=False)
+        self.assertContains(response, 'name="backup-download-frame"', html=False)
         self.assertContains(response, 'name="download_id"', html=False)
 
     def test_restore_apply_success_reports_completion_and_flushes_session(self):
