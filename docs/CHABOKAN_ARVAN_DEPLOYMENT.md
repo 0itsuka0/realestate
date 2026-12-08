@@ -26,14 +26,38 @@ config.wsgi
 
 چابکان معمولاً WSGI را خودکار تشخیص می‌دهد؛ در صورت نیاز، مقدار بالا را در متغیر `WSGI_PATH` سرویس قرار دهید. این مقدار نام ماژول WSGI است و نباید پسوند `.py` داشته باشد.
 
-فایل `chabok-pre-start.sh` در ریشهٔ مخزن برای مرحلهٔ پیش از شروع سرویس قرار دارد. این فایل فقط Migrationهای موجود در مخزن را اجرا و Staticها را جمع‌آوری می‌کند:
+فایل `chabok-pre-start.sh` در ریشهٔ مخزن برای مرحلهٔ پیش از شروع سرویس قرار دارد. فرمان پیش‌راه‌اندازی سرویس در چابکان باید این فایل را اجرا کند؛ صرف وجود فایل در مخزن، اجرای خودکار آن را تضمین نمی‌کند. محتوای فایل به‌ترتیب Migrationها، بررسی/ایجاد حساب بازیابی و جمع‌آوری Staticها را انجام می‌دهد:
 
 ```bash
 python manage.py migrate --noinput
+python manage.py ensure_recovery_superuser
 python manage.py collectstatic --noinput
 ```
 
 در Production از `makemigrations` استفاده نمی‌کنیم؛ Migration باید در توسعه ساخته، آزمایش و همراه کد Commit شود.
+
+### حساب بازیابی مالک سامانه
+
+فرمان `ensure_recovery_superuser` در هر اجرای Pre-start، وجود حداقل یک Superuser فعال را بررسی می‌کند:
+
+- اگر یک Superuser فعال وجود داشته باشد، فرمان بدون تغییر هیچ حسابی و بدون نیاز به متغیرهای رمز عبور پایان می‌یابد.
+- اگر هیچ Superuser فعالی وجود نداشته باشد، یک حساب اختصاصی بازیابی از متغیرهای محیطی زیر ایجاد می‌کند.
+- اگر نام کاربری رزروشده از قبل متعلق به یک حساب باشد، فرمان آن حساب را ارتقا، فعال یا بازنشانی نمی‌کند و با خطا متوقف می‌شود.
+- اگر اطلاعات لازم تنظیم نشده باشد یا رمز عبور ضعیف باشد، Pre-start با خطای روشن متوقف می‌شود تا Deploy بی‌صدا بدون امکان ورود مالک ادامه پیدا نکند.
+
+این حساب فقط برای دسترسی اضطراری است؛ رمز واقعی را در تنظیمات محرمانهٔ سرویس چابکان وارد کنید و هرگز آن را در Git، کد، فایل `.env.example` یا لاگ‌ها قرار ندهید. نام کاربری باید اختصاصی و رزروشده باشد و حداقل ۹ نویسه رمز عبور قوی و تصادفی انتخاب شود. ایمیل اختیاری است.
+
+پس از ایجاد حساب، تغییر رمز آن از داخل پنل، رمز ذخیره‌شده در محیط چابکان را تغییر نمی‌دهد. اگر دیتابیس در آینده کاملاً حذف شود، حساب بازیابی با رمز موجود در متغیر محیطی دوباره ساخته خواهد شد؛ بنابراین در صورت چرخش رمز، مقدار متغیر محرمانهٔ چابکان را نیز هم‌زمان به‌روزرسانی کنید.
+
+متغیرهای لازم در بخش متغیرهای محیطی/محرمانهٔ سرویس چابکان:
+
+```dotenv
+DJANGO_RECOVERY_SUPERUSER_USERNAME=site_recovery
+DJANGO_RECOVERY_SUPERUSER_EMAIL=
+DJANGO_RECOVERY_SUPERUSER_PASSWORD=<strong-random-password-of-at-least-9-characters>
+```
+
+در اولین Deploy پس از افزودن این قابلیت، اگر دیتابیس هیچ Superuser فعالی نداشته باشد، باید این سه متغیر (به‌جز ایمیل اختیاری) پیش از Deploy تنظیم شوند؛ در غیر این صورت Pre-start عمداً شکست می‌خورد. در Deployهای بعدی، تا وقتی حداقل یک Superuser فعال وجود دارد، رمز محیطی خوانده یا روی حساب‌ها اعمال نمی‌شود.
 
 ### مسیرهای پایدار و Static
 
@@ -137,6 +161,12 @@ DJANGO_CSRF_TRUSTED_ORIGINS=https://<example.ir>,https://<www.example.ir>
 DJANGO_PERSISTENT_ROOT=<exact-permanent-path-from-chabokan>
 DJANGO_STATIC_ROOT=/app/staticfiles
 
+# Recovery superuser used only when the database has no active superuser.
+# Store the password as a private service variable; never commit its real value.
+DJANGO_RECOVERY_SUPERUSER_USERNAME=site_recovery
+DJANGO_RECOVERY_SUPERUSER_EMAIL=
+DJANGO_RECOVERY_SUPERUSER_PASSWORD=<strong-random-password-of-at-least-9-characters>
+
 DJANGO_MEDIA_STORAGE_BACKEND=s3
 DJANGO_DIRECT_MEDIA_UPLOADS=True
 
@@ -217,6 +247,7 @@ Workflow استقرار در `.github/workflows/chabokan-deploy.yml` فقط پس
 - [ ] سرویس Django روی Python 3.12 و WSGI برابر `config.wsgi` اجرا می‌شود.
 - [ ] Permanent Path به‌درستی به `DJANGO_PERSISTENT_ROOT` متصل شده است.
 - [ ] بستهٔ CLI شامل `persistent/.gitkeep` است، اما دیتابیس و رسانه‌های Runtime را ارسال نمی‌کند.
+- [ ] فرمان پیش‌راه‌اندازی سرویس، `chabok-pre-start.sh` را اجرا می‌کند و متغیرهای محرمانهٔ حساب بازیابی در چابکان ثبت شده‌اند.
 - [ ] فرمان سفارشی `sh /app/chabokan-start.sh` فعال است و Gunicorn بدون `--reload` اجرا می‌شود.
 - [ ] فایل SQLite بعد از Restart سرویس باقی می‌ماند.
 - [ ] دامنهٔ اصلی و `www` (در صورت استفاده) به چابکان می‌رسند و HTTPS دارند.

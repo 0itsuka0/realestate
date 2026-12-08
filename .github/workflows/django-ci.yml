@@ -40,6 +40,8 @@ jobs:
           grep -Fxq '!/persistent/.gitkeep' .chabokignore
           grep -Fxq '.env' .chabokignore
           grep -Fxq '!.env.example' .chabokignore
+          bash -n chabok-pre-start.sh
+          grep -Fxq 'python manage.py ensure_recovery_superuser' chabok-pre-start.sh
           sh -n chabokan-start.sh
           if sed '/^[[:space:]]*#/d' chabokan-start.sh | grep -Eq '(^|[[:space:]])--reload([[:space:]]|$)'; then
             echo "Production Gunicorn command must not enable --reload."
