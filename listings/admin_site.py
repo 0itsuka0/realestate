@@ -1,10 +1,33 @@
+from functools import lru_cache
+
 from django.contrib.admin import AdminSite
+
+
+@lru_cache(maxsize=1)
+def _get_admin_authentication_form():
+    # Import lazily because django.contrib.admin.forms imports the User model.
+    from django.contrib.admin.forms import AdminAuthenticationForm
+
+    class RealEstateAdminAuthenticationForm(AdminAuthenticationForm):
+        error_messages = {
+            **AdminAuthenticationForm.error_messages,
+            "invalid_login": (
+                "نام کاربری یا گذرواژه نادرست است. لطفاً اطلاعات ورود را بررسی "
+                "کنید؛ حروف کوچک و بزرگ در آن‌ها متفاوت محسوب می‌شوند."
+            ),
+        }
+
+    return RealEstateAdminAuthenticationForm
 
 
 class RealEstateAdminSite(AdminSite):
     site_header = "پنل مدیریت املاک"
     site_title = "مدیریت املاک"
     index_title = "به پنل مدیریت خوش آمدید"
+
+    @property
+    def login_form(self):
+        return _get_admin_authentication_form()
 
     _MENU_GROUPS = (
         ("مدیریت مدیران", ("User",)),
