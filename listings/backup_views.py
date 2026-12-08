@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 import shutil
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import quote
 
 from django.contrib import messages
-from django.http import FileResponse, HttpResponseForbidden, JsonResponse
+from django.http import FileResponse, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
@@ -31,6 +33,8 @@ from .backup_service import (
 
 SESSION_KEY = "_realestate_backup_upload"
 UPLOAD_TTL_SECONDS = 60 * 60
+DOWNLOAD_RESULT_COOKIE = "backup_download_result"
+logger = logging.getLogger(__name__)
 
 
 def _owner_only(request):
@@ -43,6 +47,36 @@ def _owner_only(request):
 
 def _json_error(message: str, status: int = 400):
     return JsonResponse({"ok": False, "error": message}, status=status)
+
+
+def _set_download_result_cookie(response, request, download_id, success, message):
+    """Expose the result of an iframe-targeted backup download to its parent page."""
+    try:
+        normalized_id = str(uuid.UUID(str(download_id)))
+    except (ValueError, TypeError, AttributeError):
+        return response
+
+    result = "success" if success else "error"
+    response.set_cookie(
+        DOWNLOAD_RESULT_COOKIE,
+        f"{normalized_id}|{result}|{quote(message, safe='')}",
+        max_age=120,
+        path="/admin/backup-restore/",
+        secure=request.is_secure(),
+        httponly=False,
+        samesite="Lax",
+    )
+    return response
+
+
+def _download_error(request, download_id, message, status=400):
+    messages.error(request, message)
+    context = admin_site.each_context(request)
+    context["title"] = "پشتیبان‌گیری و بازیابی"
+    response = render(request, "admin/backup_restore.html", context, status=status)
+    return _set_download_result_cookie(
+        response, request, download_id, False, message
+    )
 
 
 def _upload_state(request):
@@ -75,23 +109,33 @@ def backup_center(request):
 @require_POST
 @never_cache
 def download_backup(request):
+    download_id = request.POST.get("download_id", "")
     if not _owner_only(request):
-        return HttpResponseForbidden("دسترسی فقط برای مالک سامانه مجاز است.")
+        response = HttpResponseForbidden("دسترسی فقط برای مالک سامانه مجاز است.")
+        return _set_download_result_cookie(
+            response, request, download_id, False, "دسترسی فقط برای مالک سامانه مجاز است."
+        )
 
     password = request.POST.get("password", "")
     confirmation = request.POST.get("password_confirm", "")
     if password != confirmation:
-        messages.error(request, "تکرار رمز عبور با مقدار اصلی یکسان نیست.")
-        context = admin_site.each_context(request)
-        context["title"] = "پشتیبان‌گیری و بازیابی"
-        return render(request, "admin/backup_restore.html", context, status=400)
+        return _download_error(
+            request,
+            download_id,
+            "تکرار رمز عبور با مقدار اصلی یکسان نیست.",
+        )
     try:
         encrypted_path, workspace, summary = create_encrypted_backup(password)
     except BackupError as exc:
-        messages.error(request, str(exc))
-        context = admin_site.each_context(request)
-        context["title"] = "پشتیبان‌گیری و بازیابی"
-        return render(request, "admin/backup_restore.html", context, status=400)
+        return _download_error(request, download_id, str(exc))
+    except Exception:
+        logger.exception("Unexpected error while creating an encrypted backup.")
+        return _download_error(
+            request,
+            download_id,
+            "تهیه نسخه پشتیبان به دلیل خطای داخلی ناموفق بود.",
+            status=500,
+        )
 
     timestamp = time.strftime("%Y%m%d-%H%M%S")
     backup_filename = f"realestate-backup-{timestamp}.rebackup"
@@ -107,10 +151,16 @@ def download_backup(request):
         )
     except BackupError as exc:
         shutil.rmtree(workspace, ignore_errors=True)
-        messages.error(request, str(exc))
-        context = admin_site.each_context(request)
-        context["title"] = "پشتیبان‌گیری و بازیابی"
-        return render(request, "admin/backup_restore.html", context, status=500)
+        return _download_error(request, download_id, str(exc), status=500)
+    except Exception:
+        shutil.rmtree(workspace, ignore_errors=True)
+        logger.exception("Unexpected error while packaging an encrypted backup.")
+        return _download_error(
+            request,
+            download_id,
+            "ساخت بسته دانلود نسخه پشتیبان ناموفق بود.",
+            status=500,
+        )
 
     response = FileResponse(
         package_path.open("rb"),
@@ -127,8 +177,13 @@ def download_backup(request):
     response._resource_closers.append(
         lambda: shutil.rmtree(workspace, ignore_errors=True)
     )
-    return response
-
+    return _set_download_result_cookie(
+        response,
+        request,
+        download_id,
+        True,
+        "بسته پشتیبان آماده شد و دانلود آن آغاز شده است.",
+    )
 
 @require_POST
 @never_cache
