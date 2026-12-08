@@ -15,6 +15,46 @@ from listings.models import (
 )
 
 
+class AdminLoginMessageTests(TestCase):
+    def test_incorrect_credentials_show_a_clear_persian_message(self):
+        response = self.client.post(
+            reverse("admin:login"),
+            {
+                "username": "unknown-admin",
+                "password": "Incorrect-Password-2026!",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            "نام کاربری یا گذرواژه نادرست است.",
+        )
+        self.assertNotContains(response, "حساب کارمند")
+
+    def test_non_staff_account_receives_the_same_clear_login_message(self):
+        User.objects.create_user(
+            username="regular-account",
+            password="Regular-Account-Password-2026!",
+            is_staff=False,
+        )
+
+        response = self.client.post(
+            reverse("admin:login"),
+            {
+                "username": "regular-account",
+                "password": "Regular-Account-Password-2026!",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            "نام کاربری یا گذرواژه نادرست است.",
+        )
+        self.assertNotContains(response, "حساب کارمند")
+
+
 class ManagerAdminTests(TestCase):
     def setUp(self):
         self.root = User.objects.create_superuser(
