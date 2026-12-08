@@ -60,7 +60,7 @@ def _set_download_result_cookie(response, request, download_id, success, message
     response.set_cookie(
         DOWNLOAD_RESULT_COOKIE,
         f"{normalized_id}|{result}|{quote(message, safe='')}",
-        max_age=120,
+        max_age=1800,
         path="/admin/backup-restore/",
         secure=request.is_secure(),
         httponly=False,
