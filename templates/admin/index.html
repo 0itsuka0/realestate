@@ -6,76 +6,111 @@
         <div>
             <span class="dashboard-eyebrow">داشبورد مدیریتی</span>
             <h2>خوش آمدید</h2>
-            <p>از اینجا می‌توانید بخش‌های مختلف سامانهٔ املاک را مدیریت کنید.</p>
+            <p>از این میزکار می‌توانید بخش‌های در دسترس خود را پیدا کنید و کارهای مدیریتی را انجام دهید.</p>
         </div>
         <span class="dashboard-welcome-mark" aria-hidden="true">ا</span>
     </section>
 
+    {% if app_list %}
+    <section class="dashboard-section dashboard-management-section">
+        <div class="dashboard-section-heading">
+            <div>
+                <span class="dashboard-section-kicker">دسترسی‌های حساب شما</span>
+                <h2>مدیریت سامانه</h2>
+                <p class="dashboard-section-description">هر کارت یک بخش مشخص از پنل را معرفی می‌کند؛ برای مشاهده و ویرایش اطلاعات همان بخش وارد آن شوید.</p>
+            </div>
+            <span class="dashboard-section-count">{{ app_list|length }} گروه مدیریتی</span>
+        </div>
+
+        <div class="dashboard-card-grid dashboard-card-grid--management">
+            {% for app in app_list %}
+                {% for model in app.models %}
+                <article class="dashboard-model-card">
+                    <div class="dashboard-card-top">
+                        <span class="dashboard-card-icon" aria-hidden="true">
+                            {% if model.object_name == "User" %}♙
+                            {% elif model.object_name == "Property" %}⌂
+                            {% elif model.object_name == "ContactPage" %}☎
+                            {% elif model.object_name == "Ticket" %}✉
+                            {% elif model.object_name == "SiteSettings" %}⚙
+                            {% elif model.object_name == "LogEntry" %}≡
+                            {% elif model.object_name == "Session" %}◷
+                            {% else %}◇{% endif %}
+                        </span>
+                        <span class="dashboard-card-category">{{ app.name }}</span>
+                    </div>
+
+                    <h3>
+                        {% if model.admin_url %}
+                            <a href="{{ model.admin_url }}">{{ model.name }}</a>
+                        {% else %}
+                            {{ model.name }}
+                        {% endif %}
+                    </h3>
+                    <p>
+                        {% if model.object_name == "User" %}
+                            ساخت حساب مدیر، تغییر رمز عبور و تعیین دسترسی هر مدیر به بخش‌های مختلف پنل.
+                        {% elif model.object_name == "Property" %}
+                            ثبت و ویرایش فایل‌های خرید، فروش و اجاره و مدیریت مشخصات، قیمت و رسانه‌های هر ملک.
+                        {% elif model.object_name == "ContactPage" %}
+                            ویرایش شماره‌ها و راه‌های ارتباطی و مدیریت پیوند شبکه‌های اجتماعی نمایش‌داده‌شده در سایت.
+                        {% elif model.object_name == "Ticket" %}
+                            مشاهده و پیگیری پیام‌ها و درخواست‌هایی که بازدیدکنندگان از طریق فرم تماس ثبت می‌کنند.
+                        {% elif model.object_name == "SiteSettings" %}
+                            تنظیم نام و معرفی سایت، لوگو، بنر صفحهٔ اصلی و اطلاعات عمومی برند.
+                        {% elif model.object_name == "LogEntry" %}
+                            بازبینی رویدادها و تغییراتی که مدیران در پنل مدیریت ثبت کرده‌اند.
+                        {% elif model.object_name == "Session" %}
+                            مشاهدهٔ نشست‌های ورود و پاک‌سازی نشست‌های منقضی‌شده برای نگهداری امنیت حساب‌ها.
+                        {% else %}
+                            مدیریت اطلاعات و تنظیمات مرتبط با این بخش از سامانه.
+                        {% endif %}
+                    </p>
+
+                    <div class="dashboard-card-actions">
+                        {% if model.admin_url %}
+                            <a class="dashboard-primary-link" href="{{ model.admin_url }}">مشاهده و مدیریت <span aria-hidden="true">←</span></a>
+                        {% endif %}
+                        {% if model.add_url %}
+                            <a class="dashboard-add-link" href="{{ model.add_url }}">افزودن مورد <span aria-hidden="true">+</span></a>
+                        {% endif %}
+                    </div>
+                </article>
+                {% endfor %}
+            {% endfor %}
+        </div>
+    </section>
+    {% elif not user.is_superuser %}
+        <div class="dashboard-empty">
+            <h2>بخشی برای نمایش وجود ندارد</h2>
+            <p>حساب کاربری شما در حال حاضر به هیچ بخش مدیریتی دسترسی ندارد. برای دریافت دسترسی با مالک سامانه تماس بگیرید.</p>
+        </div>
+    {% endif %}
 
     {% if user.is_superuser %}
     <section class="dashboard-section backup-dashboard-section">
         <div class="dashboard-section-heading">
             <div>
-                <span class="dashboard-section-kicker">ابزارهای مالک سامانه</span>
+                <span class="dashboard-section-kicker">ابزارهای ویژهٔ مالک</span>
                 <h2>حفاظت از اطلاعات</h2>
+                <p class="dashboard-section-description">ابزارهای مربوط به نگهداری و بازیابی امن داده‌های سامانه.</p>
             </div>
-            <span class="dashboard-section-count">ویژه مالک</span>
+            <span class="dashboard-section-count">ویژهٔ مالک</span>
         </div>
-        <div class="dashboard-card-grid">
+        <div class="dashboard-card-grid dashboard-card-grid--management">
             <article class="dashboard-model-card backup-dashboard-card">
                 <div class="dashboard-card-top">
                     <span class="dashboard-card-icon" aria-hidden="true">↻</span>
-                    <span class="dashboard-card-capability">پشتیبان و بازیابی</span>
+                    <span class="dashboard-card-category">پشتیبان و بازیابی</span>
                 </div>
                 <h3><a href="{% url 'backup_center' %}">پشتیبان‌گیری و بازیابی اطلاعات</a></h3>
-                <p>تهیه فایل پشتیبان رمزگذاری‌شده از دیتابیس و رسانه محلی و بازیابی کنترل‌شده آن.</p>
+                <p>تهیهٔ بستهٔ رمزگذاری‌شده از دیتابیس و بررسی یا بازیابی نسخه‌های پشتیبان؛ این ابزار فقط در اختیار مالک سامانه است.</p>
                 <div class="dashboard-card-actions">
-                    <a href="{% url 'backup_center' %}">ورود به ابزار پشتیبان‌گیری <span aria-hidden="true">←</span></a>
+                    <a class="dashboard-primary-link" href="{% url 'backup_center' %}">ورود به ابزار پشتیبان‌گیری <span aria-hidden="true">←</span></a>
                 </div>
             </article>
         </div>
     </section>
-    {% endif %}
-
-    {% if app_list %}
-        {% for app in app_list %}
-        <section class="dashboard-section">
-            <div class="dashboard-section-heading">
-                <div>
-                    <span class="dashboard-section-kicker">بخش مدیریت</span>
-                    <h2>{{ app.name }}</h2>
-                </div>
-                <span class="dashboard-section-count">{{ app.models|length }} بخش</span>
-            </div>
-            <div class="dashboard-card-grid">
-                {% for model in app.models %}
-                <article class="dashboard-model-card">
-                    <div class="dashboard-card-top">
-                        <span class="dashboard-card-icon" aria-hidden="true">{{ forloop.counter }}</span>
-                        {% if model.add_url %}<span class="dashboard-card-capability">امکان افزودن</span>{% endif %}
-                    </div>
-                    <h3>
-                        {% if model.admin_url %}
-                        <a href="{{ model.admin_url }}">{{ model.name }}</a>
-                        {% else %}
-                        {{ model.name }}
-                        {% endif %}
-                    </h3>
-                    <p>مشاهده و مدیریت اطلاعات این بخش</p>
-                    <div class="dashboard-card-actions">
-                        {% if model.admin_url %}<a href="{{ model.admin_url }}">ورود به بخش <span aria-hidden="true">←</span></a>{% endif %}
-                        {% if model.add_url %}<a class="dashboard-add-link" href="{{ model.add_url }}">افزودن مورد</a>{% endif %}
-                    </div>
-                </article>
-                {% endfor %}
-            </div>
-        </section>
-        {% endfor %}
-    {% else %}
-        <div class="dashboard-empty">
-            <h2>بخشی برای نمایش وجود ندارد</h2>
-            <p>حساب کاربری شما در حال حاضر به هیچ بخش مدیریتی دسترسی ندارد.</p>
-        </div>
     {% endif %}
 </div>
 {% endblock %}

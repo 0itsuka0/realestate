@@ -207,6 +207,49 @@ class ManagerAdminTests(TestCase):
         self.assertNotContains(index, reverse("backup_center"))
         self.assertNotContains(index, "پشتیبان‌گیری و بازیابی")
 
+class AdminDashboardPresentationTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_superuser(
+            username="dashboardowner",
+            email="dashboard@example.com",
+            password="Dashboard-Test-Password-2026!",
+        )
+        self.client.force_login(self.owner)
+
+    def test_dashboard_uses_consistent_descriptive_management_cards(self):
+        response = self.client.get(reverse("admin:index"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'dashboard-card-grid--management')
+        self.assertContains(response, 'class="dashboard-card-category"')
+        self.assertContains(
+            response,
+            "ساخت حساب مدیر، تغییر رمز عبور و تعیین دسترسی هر مدیر",
+        )
+        self.assertContains(
+            response,
+            "ثبت و ویرایش فایل‌های خرید، فروش و اجاره",
+        )
+        self.assertContains(
+            response,
+            "پیام‌ها و درخواست‌هایی که بازدیدکنندگان",
+        )
+        self.assertContains(response, "مشاهده و مدیریت")
+        self.assertContains(response, "افزودن مورد")
+        self.assertNotContains(response, "مشاهده و مدیریت اطلاعات این بخش")
+
+    def test_backup_tool_is_described_separately_for_the_owner(self):
+        response = self.client.get(reverse("admin:index"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "حفاظت از اطلاعات")
+        self.assertContains(response, reverse("backup_center"))
+        self.assertContains(
+            response,
+            "این ابزار فقط در اختیار مالک سامانه است",
+        )
+
+
 class OwnerAccountTests(TestCase):
     def setUp(self):
         self.owner = User.objects.create_superuser(

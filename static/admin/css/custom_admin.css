@@ -1706,3 +1706,108 @@ body.login #content-main {
     body.login #content { align-items: flex-start; padding: 25px 13px 36px; }
     .admin-login-card { border-radius: 17px; }
 }
+
+
+/* ---------- Consistent dashboard cards and aligned actions ---------- */
+.dashboard-section-heading {
+    align-items: flex-start;
+}
+.dashboard-section-description {
+    max-width: 720px;
+    margin: 5px 0 0;
+    color: var(--admin-muted);
+    font-size: .75rem;
+    line-height: 1.85;
+}
+.dashboard-card-grid--management {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+    align-items: stretch;
+}
+.dashboard-model-card {
+    display: flex;
+    min-height: 225px;
+    flex-direction: column;
+    padding: 20px;
+    border-radius: 15px;
+}
+.dashboard-card-top {
+    min-height: 38px;
+}
+.dashboard-card-category {
+    display: inline-flex;
+    align-items: center;
+    max-width: calc(100% - 50px);
+    min-height: 26px;
+    padding: 3px 9px;
+    border: 1px solid var(--admin-line);
+    border-radius: 999px;
+    color: var(--admin-muted);
+    background: var(--admin-surface-soft);
+    font-size: .68rem;
+    line-height: 1.5;
+}
+.dashboard-model-card h3 {
+    margin: 14px 0 7px;
+    font-size: .94rem;
+    line-height: 1.8;
+}
+.dashboard-model-card > p {
+    flex: 1 0 auto;
+    margin: 0 0 18px;
+    color: var(--admin-muted);
+    font-size: .74rem;
+    line-height: 1.95;
+}
+.dashboard-card-actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    margin-top: auto;
+    padding-top: 13px;
+    gap: 8px;
+}
+.dashboard-card-actions .dashboard-primary-link,
+.dashboard-card-actions .dashboard-add-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 7px 11px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    font-size: .72rem;
+    font-weight: 700;
+    line-height: 1.5;
+    text-decoration: none;
+    transition: color .16s ease, background .16s ease, border-color .16s ease, transform .16s ease;
+}
+.dashboard-card-actions .dashboard-primary-link {
+    color: var(--admin-button-ink, #fff);
+    background: var(--admin-brand);
+    border-color: var(--admin-brand);
+}
+.dashboard-card-actions .dashboard-primary-link:hover {
+    color: var(--admin-button-ink, #fff);
+    background: var(--admin-brand-hover);
+    border-color: var(--admin-brand-hover);
+    transform: translateY(-1px);
+}
+.dashboard-card-actions .dashboard-add-link {
+    color: var(--admin-success);
+    background: var(--admin-success-bg);
+    border-color: color-mix(in srgb, var(--admin-success) 25%, transparent);
+}
+.dashboard-card-actions .dashboard-add-link:hover {
+    border-color: var(--admin-success);
+    filter: brightness(.97);
+}
+.dashboard-card-actions a:focus-visible {
+    outline: 3px solid var(--admin-brand-soft);
+    outline-offset: 2px;
+}
+.backup-dashboard-card {
+    border-color: color-mix(in srgb, var(--admin-brand) 38%, var(--admin-line));
+}
+@media (max-width: 767px) {
+    .dashboard-card-grid--management { grid-template-columns: minmax(0, 1fr); }
+    .dashboard-model-card { min-height: 0; }
+}
