@@ -55,6 +55,22 @@ class AdminLoginMessageTests(TestCase):
         self.assertNotContains(response, "حساب کارمند")
 
 
+    def test_admin_login_uses_the_custom_styled_template(self):
+        response = self.client.get(reverse("admin:login"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'class="admin-login-card"')
+        self.assertContains(response, 'id="login-form"')
+        self.assertContains(response, 'for="id_username"')
+        self.assertContains(response, 'for="id_password"')
+        self.assertContains(response, 'name="next"')
+        self.assertContains(
+            response,
+            "admin/css/custom_admin.css?v=20261209-1",
+        )
+        self.assertContains(response, "بازگشت به سایت")
+
+
 class ManagerAdminTests(TestCase):
     def setUp(self):
         self.root = User.objects.create_superuser(
