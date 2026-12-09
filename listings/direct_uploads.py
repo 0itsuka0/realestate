@@ -41,6 +41,7 @@ DEFERRED_IMAGE_KINDS = frozenset({
     "site_banner",
 })
 STAGED_IMAGE_UPLOADS_DIRNAME = "realestate-staged-image-uploads"
+STAGED_IMAGE_HASH_CHUNK_SIZE = 1024 * 1024
 
 _IMAGE_TYPES = {
     ".jpg": "image/jpeg",
@@ -203,6 +204,42 @@ def _stage_optimized_image(image_bytes, kind, user_id):
     return signing.dumps(payload, salt=UPLOAD_TOKEN_SALT)
 
 
+def _verify_staged_image_file(path, expected_size, expected_digest):
+    """Check a staged image's size and digest without loading it into memory."""
+    if path.is_symlink():
+        raise ValidationError("مسیر تصویر موقت معتبر نیست.")
+
+    try:
+        file_stat = path.stat()
+    except FileNotFoundError:
+        # A previous commit may have succeeded while its response was lost.
+        # The finalization endpoint verifies the existing object in Arvan.
+        return False
+    except OSError as exc:
+        raise ValidationError("بررسی فایل تصویر موقت ناموفق بود.") from exc
+
+    if not path.is_file():
+        raise ValidationError("فایل تصویر موقت معتبر نیست.")
+    if file_stat.st_size != expected_size:
+        raise ValidationError("محتوای تصویر موقت با شناسهٔ آن مطابقت ندارد.")
+
+    digest = hashlib.sha256()
+    try:
+        with path.open("rb") as source:
+            while True:
+                chunk = source.read(STAGED_IMAGE_HASH_CHUNK_SIZE)
+                if not chunk:
+                    break
+                digest.update(chunk)
+    except OSError as exc:
+        raise ValidationError("خواندن تصویر موقت برای بررسی ناموفق بود.") from exc
+
+    if digest.hexdigest() != expected_digest:
+        raise ValidationError("محتوای تصویر موقت با شناسهٔ آن مطابقت ندارد.")
+
+    return True
+
+
 def _load_staged_image_token(token, expected_user_id):
     """Verify a staged token and its local bytes before any remote write."""
     try:
@@ -250,24 +287,8 @@ def _load_staged_image_token(token, expected_user_id):
     ):
         raise ValidationError("اطلاعات تصویر موقت معتبر نیست.")
 
-    if path.is_symlink():
-        raise ValidationError("مسیر تصویر موقت معتبر نیست.")
-    if not path.exists():
-        # A previous commit may have succeeded while its response was lost.
-        # The finalization endpoint verifies the existing object and returns
-        # the same signed storage token, making retries idempotent.
-        image_bytes = None
-    else:
-        if not path.is_file():
-            raise ValidationError("فایل تصویر موقت معتبر نیست.")
-        image_bytes = path.read_bytes()
-        if (
-            len(image_bytes) != size
-            or hashlib.sha256(image_bytes).hexdigest() != digest
-        ):
-            raise ValidationError("محتوای تصویر موقت با شناسهٔ آن مطابقت ندارد.")
-
-    return payload, path, image_bytes
+    has_staged_file = _verify_staged_image_file(path, size, digest)
+    return payload, path, has_staged_file
 
 
 def _signed_stored_image_token(payload):
@@ -315,6 +336,8 @@ def commit_staged_image_uploads(request):
         )
 
     try:
+        # Keep only verified metadata and paths in memory. Image bytes are
+        # streamed from disk to Arvan one file at a time below.
         staged_items = [
             _load_staged_image_token(token, request.user.pk)
             for token in tokens
@@ -322,7 +345,7 @@ def commit_staged_image_uploads(request):
     except ValidationError as exc:
         return JsonResponse({"error": " ".join(exc.messages)}, status=400)
 
-    for payload, _path, _image_bytes in staged_items:
+    for payload, _path, _has_staged_file in staged_items:
         model_name = UPLOAD_KINDS[payload["kind"]]["model"]
         allowed = any(
             request.user.has_perm(f"listings.{action}_{model_name}")
@@ -344,20 +367,24 @@ def commit_staged_image_uploads(request):
 
     uploaded_keys = []
     try:
-        for payload, _path, image_bytes in staged_items:
+        for payload, path, has_staged_file in staged_items:
             key = payload["key"]
-            if image_bytes is not None:
+            if has_staged_file:
                 put_arguments = {
                     "Bucket": payload["bucket"],
                     "Key": key,
-                    "Body": image_bytes,
+                    "ContentLength": payload["size"],
                     "ContentType": "image/webp",
                     "CacheControl": "public, max-age=31536000, immutable",
                     "Metadata": {"optimized-by": IMAGE_OPTIMIZATION_METADATA_VALUE},
                 }
                 if settings.AWS_DEFAULT_ACL:
                     put_arguments["ACL"] = settings.AWS_DEFAULT_ACL
-                client.put_object(**put_arguments)
+                # A seekable file object lets botocore send the body without
+                # retaining the full image bytes in the request process.
+                with path.open("rb") as image_source:
+                    put_arguments["Body"] = image_source
+                    client.put_object(**put_arguments)
                 uploaded_keys.append(key)
 
             metadata = client.head_object(Bucket=payload["bucket"], Key=key)
@@ -398,9 +425,9 @@ def commit_staged_image_uploads(request):
 
     committed_tokens = [
         _signed_stored_image_token(payload)
-        for payload, _path, _image_bytes in staged_items
+        for payload, _path, _has_staged_file in staged_items
     ]
-    for _payload, path, _image_bytes in staged_items:
+    for _payload, path, _has_staged_file in staged_items:
         try:
             path.unlink(missing_ok=True)
         except OSError:
