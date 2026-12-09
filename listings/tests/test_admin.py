@@ -66,7 +66,7 @@ class AdminLoginMessageTests(TestCase):
         self.assertContains(response, 'name="next"')
         self.assertContains(
             response,
-            "admin/css/custom_admin.css?v=20261209-1",
+            "/static/admin/css/custom_admin.css",
         )
         self.assertContains(response, "بازگشت به سایت")
         self.assertNotContains(response, 'id="nav-sidebar"')
