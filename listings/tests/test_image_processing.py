@@ -1,7 +1,7 @@
 from io import BytesIO
 from unittest.mock import patch
 
-from PIL import Image
+from PIL import Image, JpegImagePlugin
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase
@@ -82,7 +82,7 @@ class ImageProcessingSafetyTests(SimpleTestCase):
                 validate_image_file(upload)
 
     def test_static_jpeg_uses_decoder_draft_before_thumbnailing(self):
-        original_draft = Image.Image.draft
+        original_draft = JpegImagePlugin.JpegImageFile.draft
         draft_calls = []
 
         def track_draft(image, mode, size):
@@ -90,7 +90,7 @@ class ImageProcessingSafetyTests(SimpleTestCase):
             return original_draft(image, mode, size)
 
         with patch.object(
-            Image.Image,
+            JpegImagePlugin.JpegImageFile,
             "draft",
             autospec=True,
             side_effect=track_draft,
