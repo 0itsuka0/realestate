@@ -13,20 +13,26 @@
         // With storage unavailable, Django's own default remains open.
     }
 
-    // Django updates aria-expanded on the nav element. Mirror that state on
-    // the actual button so assistive technology announces the toggle correctly.
     document.addEventListener("DOMContentLoaded", () => {
         const main = document.getElementById("main");
-        const button = document.getElementById("toggle-nav-sidebar");
-        if (!main || !button) {
+        const outerButton = document.getElementById("toggle-nav-sidebar");
+        const innerButton = document.getElementById("toggle-nav-sidebar-inner");
+        if (!main || !outerButton) {
             return;
         }
 
+        // The inner control delegates to Django's original button so its
+        // keyboard handling, state persistence and sidebar filtering stay intact.
+        if (innerButton) {
+            innerButton.addEventListener("click", () => outerButton.click());
+        }
+
         const syncExpandedState = () => {
-            button.setAttribute(
-                "aria-expanded",
-                String(main.classList.contains("shifted")),
-            );
+            const isExpanded = String(main.classList.contains("shifted"));
+            outerButton.setAttribute("aria-expanded", isExpanded);
+            if (innerButton) {
+                innerButton.setAttribute("aria-expanded", isExpanded);
+            }
         };
 
         syncExpandedState();

@@ -1846,14 +1846,12 @@ body.login #content-main {
 }
 
 
-/* ---------- Accessible, right-aligned administrator navigation ---------- */
+/* ---------- Accessible administrator navigation controls ---------- */
 
-/* The login page uses its own title inside the login card. */
 body.login .titles-and-tools {
     display: none;
 }
 
-/* Keep the actual drawer width and its toggle position in sync. */
 #main {
     --admin-nav-panel-width: 268px;
 }
@@ -1866,7 +1864,7 @@ html[dir="rtl"] #main.shifted > #nav-sidebar + .content {
     max-width: calc(100% - var(--admin-nav-panel-width));
 }
 
-/* A generous floating control replaces Django's very narrow edge strip. */
+/* The edge control is used only while the menu is closed. */
 html[dir="rtl"] #main #toggle-nav-sidebar {
     display: flex !important;
     position: fixed !important;
@@ -1878,22 +1876,21 @@ html[dir="rtl"] #main #toggle-nav-sidebar {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 1px;
-    width: 58px;
-    min-width: 58px;
-    height: 62px;
-    min-height: 62px;
+    gap: 0;
+    width: 42px;
+    min-width: 42px;
+    height: 44px;
+    min-height: 44px;
     margin: 0;
-    padding: 6px 4px;
-    border: 1px solid color-mix(in srgb, var(--admin-brand) 36%, var(--admin-line));
+    padding: 4px 3px;
+    border: 1px solid color-mix(in srgb, var(--admin-brand) 28%, var(--admin-line));
     border-right: 0;
-    border-radius: 14px 0 0 14px;
+    border-radius: 11px 0 0 11px;
     background: var(--admin-surface);
     color: var(--admin-brand);
-    box-shadow: var(--admin-shadow);
+    box-shadow: 0 4px 15px rgba(28, 39, 56, .09);
     transform: translateY(-50%);
     transition:
-        right .22s ease,
         background-color .16s ease,
         border-color .16s ease,
         box-shadow .16s ease,
@@ -1904,25 +1901,22 @@ html[dir="rtl"] #main #toggle-nav-sidebar {
 }
 
 html[dir="rtl"] #main #toggle-nav-sidebar:hover {
-    border-color: var(--admin-brand);
+    border-color: color-mix(in srgb, var(--admin-brand) 55%, var(--admin-line));
     background: var(--admin-brand-soft);
     color: var(--admin-brand-hover);
-    transform: translateY(-50%) translateX(-2px);
+    box-shadow: 0 5px 16px rgba(28, 39, 56, .12);
 }
 
-html[dir="rtl"] #main #toggle-nav-sidebar:focus-visible {
+html[dir="rtl"] #main #toggle-nav-sidebar:focus-visible,
+#nav-sidebar .nav-sidebar-toggle-inner:focus-visible {
     outline: 3px solid var(--admin-brand);
     outline-offset: 3px;
     box-shadow: 0 0 0 2px var(--admin-surface), var(--admin-shadow);
 }
 
-html[dir="rtl"] #main #toggle-nav-sidebar:active {
-    transform: translateY(-50%) scale(.97);
-}
-
 #toggle-nav-sidebar .toggle-nav-sidebar-icon {
     display: block;
-    font-size: 1.7rem;
+    font-size: 1.35rem;
     font-weight: 500;
     line-height: 1;
 }
@@ -1931,26 +1925,65 @@ html[dir="rtl"] #main #toggle-nav-sidebar:active {
     content: "‹";
 }
 
-#main.shifted #toggle-nav-sidebar .toggle-nav-sidebar-icon::before {
-    content: "›";
-}
-
 #toggle-nav-sidebar .toggle-nav-sidebar-label {
     display: block;
     color: inherit;
-    font-size: .68rem;
+    font-size: .59rem;
     font-weight: 700;
-    line-height: 1.4;
+    line-height: 1.2;
 }
 
+/* Once open, the edge control disappears and its smaller twin sits inside
+   the panel, anchored to the physical top-left corner. */
 html[dir="rtl"] #main.shifted #toggle-nav-sidebar {
-    right: var(--admin-nav-panel-width);
-    border-right: 1px solid color-mix(in srgb, var(--admin-brand) 36%, var(--admin-line));
-    border-left: 0;
-    border-radius: 0 14px 14px 0;
+    display: none !important;
 }
 
-/* Keep the complete menu usable as a drawer on phones and narrow tablets. */
+#nav-sidebar .nav-sidebar-toggle-slot {
+    display: none;
+}
+
+#main.shifted #nav-sidebar .nav-sidebar-toggle-slot {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    direction: ltr;
+    justify-content: flex-start;
+    margin: -14px -12px 10px;
+    padding: 9px 12px 7px;
+    border-bottom: 1px solid var(--admin-line);
+    background: var(--admin-surface);
+}
+
+#nav-sidebar .nav-sidebar-toggle-inner {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+    min-height: 34px;
+    padding: 0;
+    border: 1px solid var(--admin-line);
+    border-radius: 10px;
+    background: var(--admin-surface-soft);
+    color: var(--admin-muted);
+    box-shadow: none;
+    font: inherit;
+    font-size: 1.45rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: color .16s ease, border-color .16s ease, background-color .16s ease;
+    touch-action: manipulation;
+}
+
+#nav-sidebar .nav-sidebar-toggle-inner:hover {
+    border-color: color-mix(in srgb, var(--admin-brand) 45%, var(--admin-line));
+    background: var(--admin-brand-soft);
+    color: var(--admin-brand);
+}
+
 @media (max-width: 767px) {
     #main {
         --admin-nav-panel-width: min(82vw, 300px);
@@ -1986,6 +2019,11 @@ html[dir="rtl"] #main.shifted #toggle-nav-sidebar {
         overscroll-behavior: contain;
     }
 
+    #main.shifted #nav-sidebar .nav-sidebar-toggle-slot {
+        margin: -18px -12px 10px;
+        padding: 12px 12px 8px;
+    }
+
     html[dir="rtl"] #main.shifted > #nav-sidebar {
         margin: 0 !important;
         transform: translateX(0);
@@ -2002,7 +2040,137 @@ html[dir="rtl"] #main.shifted #toggle-nav-sidebar {
 
 @media (prefers-reduced-motion: reduce) {
     html[dir="rtl"] #main #toggle-nav-sidebar,
+    #nav-sidebar .nav-sidebar-toggle-inner,
     html[dir="rtl"] #main #nav-sidebar {
         transition: none;
+    }
+}
+
+
+/* ---------- Responsive admin fieldset groups ---------- */
+
+body.change-form.model-property #content-main > form > div,
+body.change-form.model-user #content-main > form > div,
+body.change-form.model-sitesettings #content-main > form > div {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 15px;
+}
+
+body.change-form.model-property #content-main > form > div > fieldset.module.aligned,
+body.change-form.model-user #content-main > form > div > fieldset.module.aligned,
+body.change-form.model-sitesettings #content-main > form > div > fieldset.module.aligned {
+    width: auto;
+    min-width: 0;
+    margin: 0;
+}
+
+body.change-form.model-property #content-main > form > div > .inline-group,
+body.change-form.model-user #content-main > form > div > .inline-group,
+body.change-form.model-sitesettings #content-main > form > div > .inline-group,
+body.change-form.model-property #content-main > form > div > .submit-row,
+body.change-form.model-user #content-main > form > div > .submit-row,
+body.change-form.model-sitesettings #content-main > form > div > .submit-row,
+body.change-form.model-property #content-main > form > div > .errornote,
+body.change-form.model-user #content-main > form > div > .errornote,
+body.change-form.model-sitesettings #content-main > form > div > .errornote {
+    grid-column: 1 / -1;
+}
+
+body.change-form.model-property #content-main > form > div > .inline-group {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+}
+
+@media (max-width: 900px) {
+    body.change-form.model-property #content-main > form > div,
+    body.change-form.model-user #content-main > form > div,
+    body.change-form.model-sitesettings #content-main > form > div {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+    }
+}
+
+
+/* ---------- Change-list toolbar for property and manager lists ---------- */
+
+#changelist .admin-changelist-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 11px;
+    margin: 0 0 15px;
+}
+
+#changelist .admin-changelist-toolbar > .actions {
+    flex: 1 1 380px;
+    min-width: 0;
+    margin: 0;
+}
+
+#changelist .admin-changelist-object-tools {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    float: none;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+#changelist .admin-changelist-object-tools li {
+    display: block;
+    float: none;
+    margin: 0;
+    padding: 0;
+}
+
+#changelist .admin-changelist-object-tools a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 38px;
+    padding: 7px 14px;
+    border: 1px solid color-mix(in srgb, var(--admin-brand) 50%, var(--admin-line));
+    border-radius: 10px;
+    background: var(--admin-brand);
+    box-shadow: 0 4px 12px rgba(60, 37, 76, .12);
+    color: var(--admin-button-ink) !important;
+    font-family: inherit;
+    font-size: .76rem;
+    font-weight: 700;
+    line-height: 1.5;
+    text-decoration: none;
+    transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+
+#changelist .admin-changelist-object-tools a:hover {
+    border-color: var(--admin-brand-hover);
+    background: var(--admin-brand-hover);
+    box-shadow: 0 5px 14px rgba(60, 37, 76, .16);
+    transform: translateY(-1px);
+}
+
+#changelist .admin-changelist-object-tools a:focus-visible {
+    outline: 3px solid var(--admin-brand-soft);
+    outline-offset: 3px;
+}
+
+@media (max-width: 767px) {
+    #changelist .admin-changelist-toolbar {
+        align-items: stretch;
+    }
+
+    #changelist .admin-changelist-toolbar > .actions {
+        flex-basis: 100%;
+    }
+
+    #changelist .admin-changelist-object-tools {
+        justify-content: flex-end;
     }
 }

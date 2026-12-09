@@ -10,6 +10,16 @@
     <span class="toggle-nav-sidebar-label">منو</span>
 </button>
 <nav class="sticky" id="nav-sidebar" aria-label="{% translate 'Sidebar' %}">
+    <div class="nav-sidebar-toggle-slot">
+        <button class="nav-sidebar-toggle-inner" id="toggle-nav-sidebar-inner"
+                type="button"
+                aria-label="بستن منوی ناوبری"
+                title="بستن منوی ناوبری"
+                aria-controls="nav-sidebar"
+                aria-expanded="true">
+            <span aria-hidden="true">×</span>
+        </button>
+    </div>
     <input type="search" id="nav-filter"
            placeholder="{% translate 'Start typing to filter…' %}"
            aria-label="{% translate 'Filter navigation items' %}">
