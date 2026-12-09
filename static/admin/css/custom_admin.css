@@ -1846,42 +1846,114 @@ body.login #content-main {
 }
 
 
-/* ---------- Keep the right-hand admin navigation available on small screens ---------- */
+/* ---------- Accessible, right-aligned administrator navigation ---------- */
+
+/* The login page uses its own title inside the login card. */
+body.login .titles-and-tools {
+    display: none;
+}
+
+/* Keep the actual drawer width and its toggle position in sync. */
+#main {
+    --admin-nav-panel-width: 268px;
+}
+
+html[dir="rtl"] #main > #nav-sidebar + .content {
+    max-width: 100%;
+}
+
+html[dir="rtl"] #main.shifted > #nav-sidebar + .content {
+    max-width: calc(100% - var(--admin-nav-panel-width));
+}
+
+/* A generous floating control replaces Django's very narrow edge strip. */
+html[dir="rtl"] #main #toggle-nav-sidebar {
+    display: flex !important;
+    position: fixed !important;
+    top: 50%;
+    right: 0;
+    left: auto;
+    z-index: 131;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    width: 58px;
+    min-width: 58px;
+    height: 62px;
+    min-height: 62px;
+    margin: 0;
+    padding: 6px 4px;
+    border: 1px solid color-mix(in srgb, var(--admin-brand) 36%, var(--admin-line));
+    border-right: 0;
+    border-radius: 14px 0 0 14px;
+    background: var(--admin-surface);
+    color: var(--admin-brand);
+    box-shadow: var(--admin-shadow);
+    transform: translateY(-50%);
+    transition:
+        right .22s ease,
+        background-color .16s ease,
+        border-color .16s ease,
+        box-shadow .16s ease,
+        transform .16s ease;
+    cursor: pointer;
+    font: inherit;
+    touch-action: manipulation;
+}
+
+html[dir="rtl"] #main #toggle-nav-sidebar:hover {
+    border-color: var(--admin-brand);
+    background: var(--admin-brand-soft);
+    color: var(--admin-brand-hover);
+    transform: translateY(-50%) translateX(-2px);
+}
+
+html[dir="rtl"] #main #toggle-nav-sidebar:focus-visible {
+    outline: 3px solid var(--admin-brand);
+    outline-offset: 3px;
+    box-shadow: 0 0 0 2px var(--admin-surface), var(--admin-shadow);
+}
+
+html[dir="rtl"] #main #toggle-nav-sidebar:active {
+    transform: translateY(-50%) scale(.97);
+}
+
+#toggle-nav-sidebar .toggle-nav-sidebar-icon {
+    display: block;
+    font-size: 1.7rem;
+    font-weight: 500;
+    line-height: 1;
+}
+
+#toggle-nav-sidebar .toggle-nav-sidebar-icon::before {
+    content: "‹";
+}
+
+#main.shifted #toggle-nav-sidebar .toggle-nav-sidebar-icon::before {
+    content: "›";
+}
+
+#toggle-nav-sidebar .toggle-nav-sidebar-label {
+    display: block;
+    color: inherit;
+    font-size: .68rem;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+html[dir="rtl"] #main.shifted #toggle-nav-sidebar {
+    right: var(--admin-nav-panel-width);
+    border-right: 1px solid color-mix(in srgb, var(--admin-brand) 36%, var(--admin-line));
+    border-left: 0;
+    border-radius: 0 14px 14px 0;
+}
+
+/* Keep the complete menu usable as a drawer on phones and narrow tablets. */
 @media (max-width: 767px) {
-    html[dir="rtl"] #main #toggle-nav-sidebar {
-        display: flex !important;
-        position: fixed !important;
-        top: 50%;
-        right: 0;
-        left: auto;
-        z-index: 131;
-        align-items: center;
-        justify-content: center;
-        width: 35px;
-        min-width: 35px;
-        height: 58px;
-        min-height: 58px;
-        margin: 0;
-        padding: 0;
-        border: 1px solid var(--admin-line);
-        border-right: 0;
-        border-radius: 11px 0 0 11px;
-        background: var(--admin-surface);
-        color: var(--admin-brand);
-        box-shadow: var(--admin-shadow);
-        transform: translateY(-50%);
-        transition: right .2s ease, background .16s ease, color .16s ease;
-        cursor: pointer;
-    }
-    html[dir="rtl"] #main #toggle-nav-sidebar:hover {
-        background: var(--admin-brand-soft);
-        color: var(--admin-brand-hover);
-    }
-    html[dir="rtl"] #main.shifted #toggle-nav-sidebar {
-        right: min(82vw, 300px);
-        border-right: 1px solid var(--admin-line);
-        border-left: 0;
-        border-radius: 0 11px 11px 0;
+    #main {
+        --admin-nav-panel-width: min(82vw, 300px);
     }
 
     html[dir="rtl"] #main #nav-sidebar {
@@ -1892,8 +1964,9 @@ body.login #content-main {
         bottom: 0;
         left: auto;
         z-index: 130;
-        width: min(82vw, 300px);
+        width: var(--admin-nav-panel-width);
         min-width: 0;
+        max-width: var(--admin-nav-panel-width);
         max-height: 100vh;
         max-height: 100dvh;
         height: 100vh;
@@ -1909,21 +1982,24 @@ body.login #content-main {
         transform: translateX(100%);
         visibility: hidden;
         pointer-events: none;
-        transition: transform .2s ease, visibility .2s ease;
+        transition: transform .22s ease, visibility .22s ease;
         overscroll-behavior: contain;
     }
+
     html[dir="rtl"] #main.shifted > #nav-sidebar {
         margin: 0 !important;
         transform: translateX(0);
         visibility: visible;
         pointer-events: auto;
     }
+
     html[dir="rtl"] #main > #nav-sidebar + .content,
     html[dir="rtl"] #main.shifted > #nav-sidebar + .content {
         width: 100%;
         max-width: 100%;
     }
 }
+
 @media (prefers-reduced-motion: reduce) {
     html[dir="rtl"] #main #toggle-nav-sidebar,
     html[dir="rtl"] #main #nav-sidebar {

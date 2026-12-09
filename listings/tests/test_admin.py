@@ -69,6 +69,11 @@ class AdminLoginMessageTests(TestCase):
             "/static/admin/css/custom_admin.css",
         )
         self.assertContains(response, "بازگشت به سایت")
+        self.assertContains(
+            response,
+            '<h1 id="admin-login-title">ورود به پنل مدیریت</h1>',
+        )
+        self.assertNotContains(response, "<h1>ورود</h1>")
         self.assertNotContains(response, 'id="nav-sidebar"')
         self.assertNotContains(response, 'id="toggle-nav-sidebar"')
 
@@ -211,7 +216,10 @@ class ManagerAdminTests(TestCase):
         self.assertContains(index, 'id="toggle-nav-sidebar"')
         self.assertContains(index, 'aria-controls="nav-sidebar"')
         self.assertContains(index, 'id="nav-sidebar"')
-        self.assertContains(index, "admin/css/custom_admin.css?v=20261210-1")
+        self.assertContains(index, "admin/css/custom_admin.css?v=20261210-2")
+        self.assertContains(index, 'aria-label="باز و بسته کردن منوی ناوبری"')
+        self.assertContains(index, 'class="toggle-nav-sidebar-label">منو</span>')
+        self.assertContains(index, "admin/js/admin_navigation.js")
 
 class AdminDashboardPresentationTests(TestCase):
     def setUp(self):
@@ -481,6 +489,31 @@ class AdminPresentationTests(TestCase):
             sidebar.index(f'href="{backup_url}"'),
         )
         self.assertIn("پشتیبان‌گیری و بازیابی", sidebar)
+
+
+    def test_sidebar_default_open_is_initialized_once_and_toggle_is_accessible(self):
+        navigation_script = (
+            Path(settings.BASE_DIR)
+            / "static"
+            / "admin"
+            / "js"
+            / "admin_navigation.js"
+        ).read_text(encoding="utf-8")
+        navigation_css = (
+            Path(settings.BASE_DIR)
+            / "static"
+            / "admin"
+            / "css"
+            / "custom_admin.css"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn('"django.admin.navSidebarIsOpen"', navigation_script)
+        self.assertIn('"realestate.admin.sidebarDefaultOpen.v1"', navigation_script)
+        self.assertIn('button.setAttribute("aria-expanded"', navigation_script)
+        self.assertIn("MutationObserver", navigation_script)
+        self.assertIn("width: 58px;", navigation_css)
+        self.assertIn("min-height: 62px;", navigation_css)
+        self.assertIn("--admin-nav-panel-width: min(82vw, 300px);", navigation_css)
 
 class ContactManagementInterfaceTests(TestCase):
     def setUp(self):
