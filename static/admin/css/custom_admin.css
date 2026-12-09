@@ -1811,3 +1811,49 @@ body.login #content-main {
     .dashboard-card-grid--management { grid-template-columns: minmax(0, 1fr); }
     .dashboard-model-card { min-height: 0; }
 }
+
+
+/* ---------- Clear backup actions in light, dark and automatic themes ---------- */
+.backup-form button {
+    display: inline-flex;
+    align-items: center;
+    width: 100%;
+    cursor: pointer;
+    transition: color .16s ease, background .16s ease, border-color .16s ease,
+        box-shadow .16s ease, transform .16s ease;
+}
+.backup-form button.button-primary,
+.backup-form button.button-primary:visited {
+    border: 1px solid var(--admin-brand) !important;
+    background: var(--admin-brand) !important;
+    color: var(--admin-button-ink, #fff) !important;
+}
+.backup-form button.button-primary:hover:not(:disabled) {
+    border-color: var(--admin-brand-hover) !important;
+    background: var(--admin-brand-hover) !important;
+    color: var(--admin-button-ink, #fff) !important;
+    transform: translateY(-1px);
+}
+.backup-form button.button-secondary,
+.backup-form button.button-secondary:visited {
+    border: 1px solid var(--admin-border) !important;
+    background: var(--admin-surface-soft) !important;
+    color: var(--admin-ink) !important;
+}
+.backup-form button.button-secondary:hover:not(:disabled) {
+    border-color: var(--admin-brand) !important;
+    background: var(--admin-brand-soft) !important;
+    color: var(--admin-brand-hover) !important;
+    transform: translateY(-1px);
+}
+.backup-form button:focus-visible {
+    outline: 3px solid var(--admin-brand-soft);
+    outline-offset: 3px;
+    box-shadow: 0 0 0 1px var(--admin-brand);
+}
+.backup-form button:disabled {
+    opacity: .58;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
