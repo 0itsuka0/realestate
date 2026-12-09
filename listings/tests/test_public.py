@@ -113,15 +113,17 @@ class TicketFormTests(TestCase):
         self.assertEqual(Ticket.objects.count(), 0)
 
 class PublicAssetPerformanceTests(TestCase):
-    def test_footer_links_to_the_named_admin_index_route(self):
+    def test_public_header_links_to_admin_with_a_compact_accessible_icon(self):
         response = self.client.get(reverse("listings:list"))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "ورود مدیران")
+        self.assertContains(response, 'class="header-admin-link"')
+        self.assertContains(response, 'aria-label="ورود مدیران"')
         self.assertContains(
             response,
             f'href="{reverse("admin:index")}"',
         )
+        self.assertNotContains(response, "site-footer-admin-link")
 
     def test_public_layout_does_not_load_unused_bootstrap_javascript(self):
         response = self.client.get(reverse("listings:list"))

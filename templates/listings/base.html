@@ -70,6 +70,14 @@
                 <a href="{% url 'listings:contact' %}" class="header-contact-btn">
                     <span>📞</span> <span class="btn-label">تماس</span>
                 </a>
+                <a href="{% url 'admin:index' %}" class="header-admin-link"
+                   aria-label="ورود مدیران" title="ورود مدیران">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M15 20v-1.5a4.5 4.5 0 0 0-4.5-4.5h-3A4.5 4.5 0 0 0 3 18.5V20"></path>
+                        <circle cx="9" cy="7" r="4"></circle>
+                        <path d="M17 11h4m-2-2v4"></path>
+                    </svg>
+                </a>
             </div>
 
         </div>
@@ -93,7 +101,6 @@
 <footer class="site-footer">
     <div class="site-footer-inner">
         <span>© {{ site_settings.site_name }} — تمامی حقوق محفوظ است.</span>
-        <a class="site-footer-admin-link" href="{% url 'admin:index' %}">ورود مدیران</a>
     </div>
 </footer>
 

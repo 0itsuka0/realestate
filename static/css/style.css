@@ -758,33 +758,47 @@ a.contact-value:hover { color: var(--brand); }
 }
 
 
-/* ---------- Discreet admin entry in the public footer ---------- */
+/* ---------- Compact administrator entry in the public header ---------- */
 .site-footer-inner {
     display: flex;
-    flex-direction: column;
+    justify-content: center;
     align-items: center;
-    gap: .45rem;
 }
-.site-footer-admin-link {
+.header-admin-link {
     display: inline-flex;
     align-items: center;
-    padding: 2px 5px;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    border: 1px solid var(--card-border);
+    border-radius: 9px;
     color: var(--text-muted);
-    font-size: .74rem;
-    line-height: 1.6;
+    background: transparent;
     text-decoration: none;
-    opacity: .72;
-    transition: color .16s ease, opacity .16s ease;
+    transition: color .16s ease, background .16s ease, border-color .16s ease;
 }
-.site-footer-admin-link:hover,
-.site-footer-admin-link:focus-visible {
+.header-admin-link svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.header-admin-link:hover {
     color: var(--brand);
-    opacity: 1;
-    text-decoration: underline;
-    text-underline-offset: 3px;
+    border-color: var(--brand);
+    background: var(--brand-light);
 }
-.site-footer-admin-link:focus-visible {
+.header-admin-link:focus-visible {
+    color: var(--brand);
+    border-color: var(--brand);
     outline: 2px solid var(--brand);
     outline-offset: 3px;
-    border-radius: 4px;
+}
+@media (max-width: 768px) {
+    .header-admin-link { width: 34px; height: 34px; flex-basis: 34px; }
 }
