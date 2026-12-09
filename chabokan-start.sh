@@ -11,4 +11,5 @@ exec /usr/local/bin/gunicorn config.wsgi:application \
     --timeout 30 \
     --log-level info \
     --worker-connections 1000 \
-    --max-requests 1000
+    --max-requests 500 \
+    --max-requests-jitter 100
