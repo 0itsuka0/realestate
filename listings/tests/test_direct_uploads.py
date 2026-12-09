@@ -314,8 +314,15 @@ class OptimizedImageUploadTests(TestCase):
                 self.put_calls = []
 
             def put_object(self, **kwargs):
-                self.put_calls.append(kwargs)
-                self.objects[(kwargs["Bucket"], kwargs["Key"])] = kwargs
+                body = kwargs["Body"]
+                is_stream = hasattr(body, "read")
+                stored = {
+                    **kwargs,
+                    "Body": body.read() if is_stream else body,
+                    "BodyWasStream": is_stream,
+                }
+                self.put_calls.append(stored)
+                self.objects[(kwargs["Bucket"], kwargs["Key"])] = stored
 
             def head_object(self, Bucket, Key):
                 stored = self.objects[(Bucket, Key)]
@@ -395,6 +402,7 @@ class OptimizedImageUploadTests(TestCase):
                     self.assertTrue(stored_object["Key"].startswith(expected_prefix))
                     self.assertTrue(stored_object["Key"].endswith(".webp"))
                     self.assertEqual(stored_object["ContentType"], "image/webp")
+                    self.assertTrue(stored_object["BodyWasStream"])
                     self.assertEqual(stored_object["ACL"], "public-read")
                     self.assertEqual(
                         stored_object["Metadata"]["optimized-by"],
@@ -452,8 +460,15 @@ class OptimizedImageUploadTests(TestCase):
                 self.put_calls = []
 
             def put_object(self, **kwargs):
-                self.put_calls.append(kwargs)
-                self.objects[(kwargs["Bucket"], kwargs["Key"])] = kwargs
+                body = kwargs["Body"]
+                is_stream = hasattr(body, "read")
+                stored = {
+                    **kwargs,
+                    "Body": body.read() if is_stream else body,
+                    "BodyWasStream": is_stream,
+                }
+                self.put_calls.append(stored)
+                self.objects[(kwargs["Bucket"], kwargs["Key"])] = stored
 
             def head_object(self, Bucket, Key):
                 stored = self.objects[(Bucket, Key)]
@@ -504,6 +519,7 @@ class OptimizedImageUploadTests(TestCase):
                 self.assertTrue(stored_object["Key"].startswith("properties/images/"))
                 self.assertTrue(stored_object["Key"].endswith(".webp"))
                 self.assertEqual(stored_object["ContentType"], "image/webp")
+                self.assertTrue(stored_object["BodyWasStream"])
                 self.assertEqual(stored_object["ACL"], "public-read")
                 self.assertEqual(
                     stored_object["Metadata"]["optimized-by"],

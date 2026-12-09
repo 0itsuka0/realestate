@@ -3,7 +3,11 @@
 {% block title %}{{ title }} | پنل مدیریت املاک{% endblock %}
 {% block extrastyle %}
     {{ block.super }}
-    <link rel="stylesheet" href="{% static 'admin/css/custom_admin.css' %}?v=20261129-1">
+    <link rel="stylesheet" href="{% static 'admin/css/custom_admin.css' %}?v=20261210-3">
+{% endblock %}
+{% block extrahead %}
+    {{ block.super }}
+    <script src="{% static 'admin/js/admin_navigation.js' %}" {% csp_nonce_attr %}></script>
 {% endblock %}
 {% block branding %}
 <div class="admin-brand">

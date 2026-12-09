@@ -1,0 +1,48 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% block title %}ورود مدیران | پنل مدیریت املاک{% endblock %}
+{% block bodyclass %}{{ block.super }} login admin-login-page{% endblock %}
+{% block breadcrumbs %}{% endblock %}
+{% block content_title %}{% endblock %}
+{% block nav-sidebar %}{% endblock %}
+{% block content %}
+<div id="content-main">
+    <section class="admin-login-card" aria-labelledby="admin-login-title">
+        <header class="admin-login-heading">
+            <span class="admin-login-mark" aria-hidden="true">ا</span>
+            <h1 id="admin-login-title">ورود به پنل مدیریت</h1>
+            <p>برای مدیریت فایل‌های ملکی و محتوای سایت، اطلاعات حساب مدیریتی خود را وارد کنید.</p>
+        </header>
+
+        {% if form.non_field_errors %}
+            <div class="admin-login-error" role="alert">
+                {{ form.non_field_errors }}
+            </div>
+        {% endif %}
+
+        {% if user.is_authenticated %}
+            <p class="admin-login-auth-warning" role="alert">
+                شما با حساب «{{ user.get_username }}» وارد شده‌اید، اما این حساب اجازهٔ ورود به پنل مدیریت را ندارد.
+            </p>
+        {% endif %}
+
+        <form action="{{ app_path }}" method="post" id="login-form" class="admin-login-form">
+            {% csrf_token %}
+            <div class="admin-login-field">
+                <label for="{{ form.username.id_for_label }}">نام کاربری</label>
+                {{ form.username }}
+                {{ form.username.errors }}
+            </div>
+            <div class="admin-login-field">
+                <label for="{{ form.password.id_for_label }}">گذرواژه</label>
+                {{ form.password }}
+                {{ form.password.errors }}
+                <input type="hidden" name="next" value="{{ next }}">
+            </div>
+            <button type="submit" class="admin-login-submit">ورود به پنل مدیریت</button>
+        </form>
+
+        <a href="{% url 'listings:list' %}" class="admin-login-back">بازگشت به سایت</a>
+    </section>
+</div>
+{% endblock %}

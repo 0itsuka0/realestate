@@ -1,5 +1,6 @@
 from io import BytesIO
 from pathlib import Path
+import warnings
 
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
@@ -10,6 +11,7 @@ from .validators import validate_image_file
 
 MAX_IMAGE_DIMENSION = 1920
 MAX_ANIMATED_IMAGE_FRAMES = 200
+MAX_ANIMATED_IMAGE_TOTAL_PIXELS = 16_000_000
 WEBP_QUALITY = 82
 
 
@@ -40,51 +42,74 @@ def optimize_image_upload(uploaded_file):
 
     try:
         file_object.seek(0)
-        with Image.open(file_object) as original:
-            frame_count = getattr(original, "n_frames", 1)
-            if frame_count > MAX_ANIMATED_IMAGE_FRAMES:
-                raise ValidationError(
-                    "تصویر متحرک بیش از ۲۰۰ فریم دارد و قابل بارگذاری نیست."
-                )
+        with warnings.catch_warnings():
+            # Pillow otherwise emits a warning and continues decoding very
+            # large images; treat its safety threshold as a hard rejection.
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(file_object) as original:
+                frame_count = getattr(original, "n_frames", 1)
+                if frame_count > MAX_ANIMATED_IMAGE_FRAMES:
+                    raise ValidationError(
+                        "تصویر متحرک بیش از ۲۰۰ فریم دارد و قابل بارگذاری نیست."
+                    )
 
-            output = BytesIO()
-            if frame_count > 1:
-                loop = original.info.get("loop", 0)
-                default_duration = original.info.get("duration", 100)
-                frames = []
-                durations = []
+                output = BytesIO()
+                if frame_count > 1:
+                    total_source_pixels = (
+                        original.width * original.height * frame_count
+                    )
+                    if total_source_pixels > MAX_ANIMATED_IMAGE_TOTAL_PIXELS:
+                        raise ValidationError(
+                            "مجموع پیکسل‌های تصویر متحرک از سقف پردازش مجاز بیشتر است؛ "
+                            "لطفاً تصویر با ابعاد کوچک‌تر یا فریم‌های کمتر انتخاب کنید."
+                        )
 
-                for frame_index in range(frame_count):
-                    original.seek(frame_index)
-                    frame_info = dict(original.info)
-                    frame = _prepare_frame(original.copy(), frame_info)
-                    frames.append(frame)
+                    loop = original.info.get("loop", 0)
+                    default_duration = original.info.get("duration", 100)
+                    frames = []
+                    durations = []
+
                     try:
-                        duration = int(frame_info.get("duration", default_duration))
-                    except (TypeError, ValueError):
-                        duration = 100
-                    durations.append(max(20, duration))
+                        for frame_index in range(frame_count):
+                            original.seek(frame_index)
+                            frame_info = dict(original.info)
+                            frame = _prepare_frame(original.copy(), frame_info)
+                            frames.append(frame)
+                            try:
+                                duration = int(frame_info.get("duration", default_duration))
+                            except (TypeError, ValueError):
+                                duration = 100
+                            durations.append(max(20, duration))
 
-                frames[0].save(
-                    output,
-                    format="WEBP",
-                    save_all=True,
-                    append_images=frames[1:],
-                    duration=durations,
-                    loop=loop,
-                    quality=WEBP_QUALITY,
-                    method=6,
-                )
-            else:
-                frame = _prepare_frame(original.copy(), dict(original.info))
-                frame.save(
-                    output,
-                    format="WEBP",
-                    quality=WEBP_QUALITY,
-                    method=6,
-                )
+                        frames[0].save(
+                            output,
+                            format="WEBP",
+                            save_all=True,
+                            append_images=frames[1:],
+                            duration=durations,
+                            loop=loop,
+                            quality=WEBP_QUALITY,
+                            method=6,
+                        )
+                    finally:
+                        # Release decoded frame buffers before materializing
+                        # the encoded output bytes.
+                        for frame in frames:
+                            frame.close()
+                        frames.clear()
+                else:
+                    frame = _prepare_frame(original.copy(), dict(original.info))
+                    try:
+                        frame.save(
+                            output,
+                            format="WEBP",
+                            quality=WEBP_QUALITY,
+                            method=6,
+                        )
+                    finally:
+                        frame.close()
 
-            image_bytes = output.getvalue()
+                image_bytes = output.getvalue()
     except ValidationError:
         raise
     except (
@@ -93,6 +118,7 @@ def optimize_image_upload(uploaded_file):
         ValueError,
         TypeError,
         Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
     ) as exc:
         raise ValidationError("بهینه‌سازی تصویر انجام نشد؛ فایل تصویر معتبر نیست.") from exc
     finally:

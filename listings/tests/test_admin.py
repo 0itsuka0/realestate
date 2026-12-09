@@ -55,6 +55,29 @@ class AdminLoginMessageTests(TestCase):
         self.assertNotContains(response, "حساب کارمند")
 
 
+    def test_admin_login_uses_the_custom_styled_template(self):
+        response = self.client.get(reverse("admin:login"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'class="admin-login-card"')
+        self.assertContains(response, 'id="login-form"')
+        self.assertContains(response, 'for="id_username"')
+        self.assertContains(response, 'for="id_password"')
+        self.assertContains(response, 'name="next"')
+        self.assertContains(
+            response,
+            "/static/admin/css/custom_admin.css",
+        )
+        self.assertContains(response, "بازگشت به سایت")
+        self.assertContains(
+            response,
+            '<h1 id="admin-login-title">ورود به پنل مدیریت</h1>',
+        )
+        self.assertNotContains(response, "<h1>ورود</h1>")
+        self.assertNotContains(response, 'id="nav-sidebar"')
+        self.assertNotContains(response, 'id="toggle-nav-sidebar"')
+
+
 class ManagerAdminTests(TestCase):
     def setUp(self):
         self.root = User.objects.create_superuser(
@@ -190,6 +213,57 @@ class ManagerAdminTests(TestCase):
         self.assertNotContains(index, "مدیریت مدیران")
         self.assertNotContains(index, reverse("backup_center"))
         self.assertNotContains(index, "پشتیبان‌گیری و بازیابی")
+        self.assertContains(index, 'id="toggle-nav-sidebar"')
+        self.assertContains(index, 'id="toggle-nav-sidebar-inner"')
+        self.assertContains(index, 'aria-controls="nav-sidebar"')
+        self.assertContains(index, 'id="nav-sidebar"')
+        self.assertContains(index, "admin/css/custom_admin.css?v=20261210-3")
+        self.assertContains(index, 'aria-label="باز و بسته کردن منوی ناوبری"')
+        self.assertContains(index, 'class="toggle-nav-sidebar-label">منو</span>')
+        self.assertContains(index, "admin/js/admin_navigation.js")
+
+class AdminDashboardPresentationTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_superuser(
+            username="dashboardowner",
+            email="dashboard@example.com",
+            password="Dashboard-Test-Password-2026!",
+        )
+        self.client.force_login(self.owner)
+
+    def test_dashboard_uses_consistent_descriptive_management_cards(self):
+        response = self.client.get(reverse("admin:index"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'dashboard-card-grid--management')
+        self.assertNotContains(response, 'dashboard-card-category')
+        self.assertContains(
+            response,
+            "ساخت حساب مدیر، تغییر رمز عبور و تعیین دسترسی هر مدیر",
+        )
+        self.assertContains(
+            response,
+            "ثبت و ویرایش فایل‌های خرید، فروش و اجاره",
+        )
+        self.assertContains(
+            response,
+            "پیام‌ها و درخواست‌هایی که بازدیدکنندگان",
+        )
+        self.assertContains(response, "مشاهده و مدیریت")
+        self.assertContains(response, "افزودن مورد")
+        self.assertNotContains(response, "مشاهده و مدیریت اطلاعات این بخش")
+
+    def test_backup_tool_is_described_separately_for_the_owner(self):
+        response = self.client.get(reverse("admin:index"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "حفاظت از اطلاعات")
+        self.assertContains(response, reverse("backup_center"))
+        self.assertContains(
+            response,
+            "این ابزار فقط در اختیار مالک سامانه است",
+        )
+
 
 class OwnerAccountTests(TestCase):
     def setUp(self):
@@ -259,6 +333,87 @@ class AdminPresentationTests(TestCase):
             password="Admin-Presentation-Password-2026!",
         )
         self.client.force_login(self.owner)
+
+    def test_property_and_manager_changelists_place_add_action_in_the_toolbar(self):
+        Property.objects.create(
+            title="فایل آزمایشی نوار عملیات",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            city="تهران",
+        )
+        User.objects.create_user(
+            username="toolbar_manager",
+            password="Toolbar-Manager-Password-2026!",
+            is_staff=True,
+        )
+
+        cases = (
+            (
+                reverse("admin:listings_property_changelist"),
+                reverse("admin:listings_property_add"),
+            ),
+            (
+                reverse("admin:auth_user_changelist"),
+                reverse("admin:auth_user_add"),
+            ),
+        )
+
+        for changelist_url, add_url in cases:
+            with self.subTest(changelist_url=changelist_url):
+                response = self.client.get(changelist_url)
+                self.assertEqual(response.status_code, 200)
+                content = response.content.decode()
+                toolbar_start = content.index('class="admin-changelist-toolbar"')
+                toolbar_end = content.index("</form>", toolbar_start)
+                toolbar = content[toolbar_start:toolbar_end]
+
+                self.assertIn('class="actions"', toolbar)
+                self.assertIn("admin-changelist-object-tools", toolbar)
+                self.assertLess(
+                    toolbar.index('class="actions"'),
+                    toolbar.index("admin-changelist-object-tools"),
+                )
+                self.assertIn(f'href="{add_url}"', toolbar)
+                self.assertLess(toolbar_start, content.index('id="result_list"'))
+                self.assertIn(">اجرا</button>", toolbar)
+                self.assertNotIn(">Run</button>", toolbar)
+
+    def test_property_manager_and_site_settings_fieldsets_use_responsive_grid(self):
+        property_response = self.client.get(reverse("admin:listings_property_add"))
+        manager_response = self.client.get(reverse("admin:auth_user_add"))
+        site_settings = SiteSettings.load()
+        settings_response = self.client.get(
+            reverse("admin:listings_sitesettings_change", args=[site_settings.pk])
+        )
+
+        for response, body_class in (
+            (property_response, "model-property"),
+            (manager_response, "model-user"),
+            (settings_response, "model-sitesettings"),
+        ):
+            with self.subTest(body_class=body_class):
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, body_class)
+                self.assertContains(response, "change-form")
+
+        self.assertContains(property_response, "inline-group")
+        css = (
+            Path(settings.BASE_DIR)
+            / "static"
+            / "admin"
+            / "css"
+            / "custom_admin.css"
+        ).read_text(encoding="utf-8")
+        for selector in (
+            "body.change-form.model-property #content-main > form > div",
+            "body.change-form.model-user #content-main > form > div",
+            "body.change-form.model-sitesettings #content-main > form > div",
+        ):
+            self.assertIn(selector, css)
+        self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr));", css)
+        self.assertIn("grid-column: 1 / -1;", css)
+        self.assertIn("#content-main > form > div > .inline-group", css)
 
     def test_admin_change_notice_uses_the_admin_notification_component(self):
         ticket = Ticket.objects.create(
@@ -416,6 +571,37 @@ class AdminPresentationTests(TestCase):
             sidebar.index(f'href="{backup_url}"'),
         )
         self.assertIn("پشتیبان‌گیری و بازیابی", sidebar)
+
+
+    def test_sidebar_default_open_is_initialized_once_and_toggle_is_accessible(self):
+        navigation_script = (
+            Path(settings.BASE_DIR)
+            / "static"
+            / "admin"
+            / "js"
+            / "admin_navigation.js"
+        ).read_text(encoding="utf-8")
+        navigation_css = (
+            Path(settings.BASE_DIR)
+            / "static"
+            / "admin"
+            / "css"
+            / "custom_admin.css"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn('"django.admin.navSidebarIsOpen"', navigation_script)
+        self.assertIn('"realestate.admin.sidebarDefaultOpen.v1"', navigation_script)
+        self.assertIn("outerButton.setAttribute(", navigation_script)
+        self.assertIn('"aria-expanded"', navigation_script)
+        self.assertIn("MutationObserver", navigation_script)
+        self.assertIn('getElementById("toggle-nav-sidebar-inner")', navigation_script)
+        self.assertIn("outerButton.click()", navigation_script)
+        self.assertIn("width: 42px;", navigation_css)
+        self.assertIn("height: 44px;", navigation_css)
+        self.assertIn("width: 34px;", navigation_css)
+        self.assertIn("position: sticky;", navigation_css)
+        self.assertIn("nav-sidebar-toggle-slot", navigation_css)
+        self.assertIn("--admin-nav-panel-width: min(82vw, 300px);", navigation_css)
 
 class ContactManagementInterfaceTests(TestCase):
     def setUp(self):

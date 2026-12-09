@@ -1,4 +1,5 @@
 from pathlib import Path
+import warnings
 from urllib.parse import urlsplit
 
 from django.core.exceptions import ValidationError
@@ -56,16 +57,19 @@ def validate_image_file(value):
         position = None
 
     try:
-        with Image.open(file_object) as image:
-            actual_format = image.format
-            # Verify the complete image stream, not only its readable header.
-            image.verify()
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(file_object) as image:
+                actual_format = image.format
+                # Verify the complete image stream, not only its readable header.
+                image.verify()
     except (
         UnidentifiedImageError,
         OSError,
         ValueError,
         SyntaxError,
         Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
     ) as exc:
         raise ValidationError("محتوای فایل، تصویر معتبر نیست.") from exc
     finally:
