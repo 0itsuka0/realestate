@@ -227,7 +227,7 @@ class AdminDashboardPresentationTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'dashboard-card-grid--management')
-        self.assertContains(response, 'class="dashboard-card-category"')
+        self.assertNotContains(response, 'dashboard-card-category')
         self.assertContains(
             response,
             "ساخت حساب مدیر، تغییر رمز عبور و تعیین دسترسی هر مدیر",

@@ -1733,19 +1733,6 @@ body.login #content-main {
 .dashboard-card-top {
     min-height: 38px;
 }
-.dashboard-card-category {
-    display: inline-flex;
-    align-items: center;
-    max-width: calc(100% - 50px);
-    min-height: 26px;
-    padding: 3px 9px;
-    border: 1px solid var(--admin-line);
-    border-radius: 999px;
-    color: var(--admin-muted);
-    background: var(--admin-surface-soft);
-    font-size: .68rem;
-    line-height: 1.5;
-}
 .dashboard-model-card h3 {
     margin: 14px 0 7px;
     font-size: .94rem;

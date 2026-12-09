@@ -37,7 +37,6 @@
                             {% elif model.object_name == "Session" %}◷
                             {% else %}◇{% endif %}
                         </span>
-                        <span class="dashboard-card-category">{{ app.name }}</span>
                     </div>
 
                     <h3>
@@ -101,7 +100,6 @@
             <article class="dashboard-model-card backup-dashboard-card">
                 <div class="dashboard-card-top">
                     <span class="dashboard-card-icon" aria-hidden="true">↻</span>
-                    <span class="dashboard-card-category">پشتیبان و بازیابی</span>
                 </div>
                 <h3><a href="{% url 'backup_center' %}">پشتیبان‌گیری و بازیابی اطلاعات</a></h3>
                 <p>تهیهٔ بستهٔ رمزگذاری‌شده از دیتابیس و بررسی یا بازیابی نسخه‌های پشتیبان؛ این ابزار فقط در اختیار مالک سامانه است.</p>
