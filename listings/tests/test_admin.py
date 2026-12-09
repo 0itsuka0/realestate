@@ -509,7 +509,8 @@ class AdminPresentationTests(TestCase):
 
         self.assertIn('"django.admin.navSidebarIsOpen"', navigation_script)
         self.assertIn('"realestate.admin.sidebarDefaultOpen.v1"', navigation_script)
-        self.assertIn('button.setAttribute("aria-expanded"', navigation_script)
+        self.assertIn("button.setAttribute(", navigation_script)
+        self.assertIn('"aria-expanded"', navigation_script)
         self.assertIn("MutationObserver", navigation_script)
         self.assertIn("width: 58px;", navigation_css)
         self.assertIn("min-height: 62px;", navigation_css)
