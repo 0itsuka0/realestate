@@ -208,6 +208,10 @@ class ManagerAdminTests(TestCase):
         self.assertNotContains(index, "مدیریت مدیران")
         self.assertNotContains(index, reverse("backup_center"))
         self.assertNotContains(index, "پشتیبان‌گیری و بازیابی")
+        self.assertContains(index, 'id="toggle-nav-sidebar"')
+        self.assertContains(index, 'aria-controls="nav-sidebar"')
+        self.assertContains(index, 'id="nav-sidebar"')
+        self.assertContains(index, "admin/css/custom_admin.css?v=20261210-1")
 
 class AdminDashboardPresentationTests(TestCase):
     def setUp(self):

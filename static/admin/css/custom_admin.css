@@ -1857,3 +1857,89 @@ body.login #content-main {
     transform: none;
     box-shadow: none;
 }
+
+
+/* ---------- Keep the right-hand admin navigation available on small screens ---------- */
+@media (max-width: 767px) {
+    html[dir="rtl"] #main #toggle-nav-sidebar {
+        display: flex !important;
+        position: fixed !important;
+        top: 50%;
+        right: 0;
+        left: auto;
+        z-index: 131;
+        align-items: center;
+        justify-content: center;
+        width: 35px;
+        min-width: 35px;
+        height: 58px;
+        min-height: 58px;
+        margin: 0;
+        padding: 0;
+        border: 1px solid var(--admin-line);
+        border-right: 0;
+        border-radius: 11px 0 0 11px;
+        background: var(--admin-surface);
+        color: var(--admin-brand);
+        box-shadow: var(--admin-shadow);
+        transform: translateY(-50%);
+        transition: right .2s ease, background .16s ease, color .16s ease;
+        cursor: pointer;
+    }
+    html[dir="rtl"] #main #toggle-nav-sidebar:hover {
+        background: var(--admin-brand-soft);
+        color: var(--admin-brand-hover);
+    }
+    html[dir="rtl"] #main.shifted #toggle-nav-sidebar {
+        right: min(82vw, 300px);
+        border-right: 1px solid var(--admin-line);
+        border-left: 0;
+        border-radius: 0 11px 11px 0;
+    }
+
+    html[dir="rtl"] #main #nav-sidebar {
+        display: block !important;
+        position: fixed !important;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: auto;
+        z-index: 130;
+        width: min(82vw, 300px);
+        min-width: 0;
+        max-height: 100vh;
+        max-height: 100dvh;
+        height: 100vh;
+        height: 100dvh;
+        margin: 0 !important;
+        padding: 18px 12px 24px;
+        overflow-x: hidden;
+        overflow-y: auto;
+        border: 0;
+        border-left: 1px solid var(--admin-line);
+        background: var(--admin-surface);
+        box-shadow: var(--admin-shadow);
+        transform: translateX(100%);
+        visibility: hidden;
+        pointer-events: none;
+        transition: transform .2s ease, visibility .2s ease;
+        overscroll-behavior: contain;
+    }
+    html[dir="rtl"] #main.shifted > #nav-sidebar {
+        margin: 0 !important;
+        transform: translateX(0);
+        visibility: visible;
+        pointer-events: auto;
+    }
+    html[dir="rtl"] #main > #nav-sidebar + .content,
+    html[dir="rtl"] #main.shifted > #nav-sidebar + .content {
+        width: 100%;
+        max-width: 100%;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    html[dir="rtl"] #main #toggle-nav-sidebar,
+    html[dir="rtl"] #main #nav-sidebar {
+        transition: none;
+    }
+}
