@@ -39,6 +39,17 @@ _IMAGE_FORMATS_BY_EXTENSION = {
     ".gif": {"GIF"},
 }
 
+# Compressed upload size alone does not bound decoded raster memory. JPEG gets a
+# larger budget because its decoder can downsample before loading the full raster.
+# Other formats are kept lower because Pillow generally has to decode their source
+# pixels before the final thumbnail can be produced.
+MAX_STATIC_IMAGE_PIXELS_BY_FORMAT = {
+    "JPEG": 64_000_000,
+    "PNG": 32_000_000,
+    "WEBP": 32_000_000,
+    "GIF": 32_000_000,
+}
+
 
 def validate_image_file(value):
     """Validate the real image format as well as its filename extension."""
@@ -61,6 +72,15 @@ def validate_image_file(value):
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             with Image.open(file_object) as image:
                 actual_format = image.format
+                max_pixels = MAX_STATIC_IMAGE_PIXELS_BY_FORMAT.get(
+                    actual_format,
+                    32_000_000,
+                )
+                if image.width * image.height > max_pixels:
+                    raise ValidationError(
+                        "ابعاد تصویر بیش از حد مجاز است؛ لطفاً تصویر با وضوح "
+                        "یا ابعاد کوچک‌تری انتخاب کنید."
+                    )
                 # Verify the complete image stream, not only its readable header.
                 image.verify()
     except (

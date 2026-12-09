@@ -1,7 +1,7 @@
 from io import BytesIO
 from unittest.mock import patch
 
-from PIL import Image
+from PIL import Image, JpegImagePlugin
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase
@@ -42,6 +42,16 @@ class ImageProcessingSafetyTests(SimpleTestCase):
             content_type="image/png",
         )
 
+    @staticmethod
+    def make_static_jpeg_upload(size=(2400, 1600)):
+        output = BytesIO()
+        Image.new("RGB", size, (40, 100, 160)).save(output, format="JPEG")
+        return SimpleUploadedFile(
+            "static.jpg",
+            output.getvalue(),
+            content_type="image/jpeg",
+        )
+
     def test_animation_remains_animated_webp_with_frame_count_preserved(self):
         optimized = optimize_image_upload(self.make_animated_upload(frame_count=3))
 
@@ -60,6 +70,40 @@ class ImageProcessingSafetyTests(SimpleTestCase):
                 optimize_image_upload(upload)
 
         prepare_frame.assert_not_called()
+
+    def test_static_image_pixel_budget_is_enforced_before_verification(self):
+        upload = self.make_static_upload(size=(4, 4))
+
+        with patch.dict(
+            "listings.validators.MAX_STATIC_IMAGE_PIXELS_BY_FORMAT",
+            {"PNG": 15},
+        ):
+            with self.assertRaises(ValidationError):
+                validate_image_file(upload)
+
+    def test_static_jpeg_uses_decoder_draft_before_thumbnailing(self):
+        original_draft = JpegImagePlugin.JpegImageFile.draft
+        draft_calls = []
+
+        def track_draft(image, mode, size):
+            draft_calls.append((image.format, mode, size))
+            return original_draft(image, mode, size)
+
+        with patch.object(
+            JpegImagePlugin.JpegImageFile,
+            "draft",
+            autospec=True,
+            side_effect=track_draft,
+        ):
+            optimized = optimize_image_upload(self.make_static_jpeg_upload())
+
+        self.assertIn(
+            ("JPEG", "RGB", (1920, 1920)),
+            draft_calls,
+        )
+        with Image.open(optimized) as result:
+            self.assertEqual(result.format, "WEBP")
+            self.assertLessEqual(max(result.size), 1920)
 
     def test_pillow_decompression_bomb_warning_is_rejected_during_validation(self):
         upload = self.make_static_upload(size=(4, 4))

@@ -6,6 +6,13 @@ from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+try:
+    # Gunicorn's gevent worker needs a cooperative lock so waiting uploads do
+    # not block the worker's event loop while another image is being decoded.
+    from gevent.lock import Semaphore as _Semaphore
+except ImportError:
+    from threading import Semaphore as _Semaphore
+
 from .validators import validate_image_file
 
 
@@ -13,6 +20,7 @@ MAX_IMAGE_DIMENSION = 1920
 MAX_ANIMATED_IMAGE_FRAMES = 200
 MAX_ANIMATED_IMAGE_TOTAL_PIXELS = 16_000_000
 WEBP_QUALITY = 82
+_IMAGE_OPTIMIZATION_SEMAPHORE = _Semaphore(1)
 
 
 def _prepare_frame(frame, frame_info):
@@ -30,12 +38,19 @@ def optimize_image_upload(uploaded_file):
     """
     Validate and convert an incoming image to WebP before it reaches storage.
 
-    The caller must pass the original uploaded file, not a stored remote FileField.
-    Animated images are retained as animated WebP, with a bounded frame count.
+    Expensive image decoding is serialized per application process to prevent
+    simultaneous uploads from multiplying peak raster memory. The caller must
+    pass the original uploaded file, not a stored remote FileField.
     """
     if not uploaded_file:
         return None
 
+    with _IMAGE_OPTIMIZATION_SEMAPHORE:
+        return _optimize_image_upload_locked(uploaded_file)
+
+
+def _optimize_image_upload_locked(uploaded_file):
+    """Decode and encode one image while holding the process-wide semaphore."""
     validate_image_file(uploaded_file)
     file_object = getattr(uploaded_file, "file", uploaded_file)
     original_name = Path(getattr(uploaded_file, "name", "image")).name
@@ -98,7 +113,18 @@ def optimize_image_upload(uploaded_file):
                             frame.close()
                         frames.clear()
                 else:
-                    frame = _prepare_frame(original.copy(), dict(original.info))
+                    # JPEG supports decoder-side downsampling. Configure it
+                    # before copy/load so large camera images do not first
+                    # materialize their full-resolution raster in memory.
+                    if original.format in {"JPEG", "MPO"}:
+                        original.draft(
+                            "RGB",
+                            (MAX_IMAGE_DIMENSION, MAX_IMAGE_DIMENSION),
+                        )
+
+                    # This source is consumed only once in the static branch;
+                    # thumbnail it in place instead of making another full-size copy.
+                    frame = _prepare_frame(original, dict(original.info))
                     try:
                         frame.save(
                             output,
