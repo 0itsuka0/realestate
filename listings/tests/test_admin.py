@@ -69,6 +69,8 @@ class AdminLoginMessageTests(TestCase):
             "admin/css/custom_admin.css?v=20261209-1",
         )
         self.assertContains(response, "بازگشت به سایت")
+        self.assertNotContains(response, 'id="nav-sidebar"')
+        self.assertNotContains(response, 'id="toggle-nav-sidebar"')
 
 
 class ManagerAdminTests(TestCase):
