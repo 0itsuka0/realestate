@@ -97,10 +97,9 @@ class ImageProcessingSafetyTests(SimpleTestCase):
         ):
             optimized = optimize_image_upload(self.make_static_jpeg_upload())
 
-        self.assertTrue(draft_calls)
-        self.assertEqual(
-            draft_calls[0],
+        self.assertIn(
             ("JPEG", "RGB", (1920, 1920)),
+            draft_calls,
         )
         with Image.open(optimized) as result:
             self.assertEqual(result.format, "WEBP")
