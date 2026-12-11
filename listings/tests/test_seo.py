@@ -107,10 +107,9 @@ class SEOInfrastructureTests(TestCase):
         self.assertContains(response, '"@type":"BreadcrumbList"')
         self.assertContains(response, f'content="http://testserver{reverse("listings:detail_slug", args=[self.property.pk, self.property.slug])}"')
 
-    def test_inactive_properties_are_not_accessible_through_public_detail_urls(self):
+    def test_suspended_and_cancelled_properties_are_not_accessible_through_public_detail_urls(self):
         inactive_statuses = (
             Property.STATUS_SUSPENDED,
-            Property.STATUS_SOLD,
             Property.STATUS_CANCELLED,
         )
         for status in inactive_statuses:
@@ -124,6 +123,26 @@ class SEOInfrastructureTests(TestCase):
                     )
                 )
                 self.assertEqual(response.status_code, 404)
+
+    def test_sold_property_detail_is_public_but_remains_out_of_the_sitemap(self):
+        sold = Property.objects.create(
+            title="ملک معامله‌شده برای نمایش عمومی",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            price=5_000_000_000,
+            status=Property.STATUS_SOLD,
+        )
+        response = self.client.get(
+            reverse("listings:detail_slug", args=[sold.pk, sold.slug])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'class="tag badge-sold">معامله شده</span>')
+        self.assertContains(response, "۵٬۰۰۰٬۰۰۰٬۰۰۰")
+        self.assertNotContains(
+            self.client.get(reverse("sitemap")),
+            reverse("listings:detail_slug", args=[sold.pk, sold.slug]),
+        )
 
     def test_updated_site_name_is_reflected_in_public_seo_metadata(self):
         SiteSettings.objects.create(

@@ -122,7 +122,7 @@
                 <span aria-hidden="true">تومان</span>
             </div>
 
-            <div id="sale-price-fields" class="price-range-grid" {% if filters.deal_type != 'sale' %}hidden{% endif %}>
+            <div id="sale-price-fields" class="price-range-grid" {% if filters.deal_type != 'sale' and filters.deal_type != 'pre_sale' %}hidden{% endif %}>
                 <div class="search-field">
                     <label for="price-min">حداقل قیمت کل</label>
                     <input id="price-min" type="text" inputmode="numeric" name="price_min"
@@ -241,7 +241,7 @@
 
 <div class="results-toolbar">
     <div>
-        <h2 id="results-title">فایل‌های موجود</h2>
+        <h2 id="results-title">فایل‌های ملکی</h2>
         <p><strong>{{ count|intcomma }}</strong> فایل مطابق معیارهای جست‌وجوی شما</p>
     </div>
     {% if count %}
@@ -275,6 +275,7 @@
                         {% if prop.neighborhood %}<span class="dot">•</span><span>{{ prop.neighborhood }}</span>{% endif %}
                     </div>
                     <div class="property-tags">
+                        {% if prop.status == 'sold' %}<span class="tag badge-sold">{{ prop.get_status_display }}</span>{% endif %}
                         <span class="tag">{{ prop.get_deal_type_display }}</span>
                         <span class="tag">{{ prop.get_usage_type_display }}</span>
                         <span class="tag">{{ prop.get_property_type_display }}</span>
@@ -282,7 +283,7 @@
                         {% if prop.bedrooms %}<span class="tag">{{ prop.bedrooms }} اتاق</span>{% endif %}
                     </div>
                     <div class="property-price">
-                        {% if prop.deal_type == 'sale' %}
+                        {% if prop.deal_type == 'sale' or prop.deal_type == 'pre_sale' %}
                             {% if prop.price %}
                                 <strong><bdi dir="ltr">{{ prop.price|persian_intcomma }}</bdi> <small class="price-unit">تومان</small></strong>
                                 {% if prop.price_per_meter %}<span class="text-muted small"><bdi dir="ltr">{{ prop.price_per_meter|persian_intcomma }}</bdi> <small class="price-unit">تومان/متر</small></span>{% endif %}
@@ -359,7 +360,7 @@
 
     function updatePriceFields() {
         const value = dealSelect.value;
-        const isSale = value === "sale";
+        const isSale = value === "sale" || value === "pre_sale";
         const isRent = value === "rent";
         saleFields.hidden = !isSale;
         rentFields.hidden = !isRent;

@@ -20,7 +20,7 @@
                 <h1 class="detail-title">{{ property.title }}</h1>
                 <div class="d-flex gap-1 flex-wrap">
                     {% if property.is_featured %}<span class="tag badge-featured">ویژه</span>{% endif %}
-                    <span class="tag">{{ property.get_status_display }}</span>
+                    <span class="tag{% if property.status == 'sold' %} badge-sold{% endif %}">{{ property.get_status_display }}</span>
                 </div>
             </div>
 
@@ -40,7 +40,7 @@
             </div>
 
             <div class="price-box">
-                {% if property.deal_type == 'sale' %}
+                {% if property.deal_type == 'sale' or property.deal_type == 'pre_sale' %}
                     {% if property.price %}
                         <div class="price-main"><bdi dir="ltr">{{ property.price|persian_intcomma }}</bdi> <small>تومان</small></div>
                         {% if property.price_per_meter %}

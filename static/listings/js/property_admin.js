@@ -17,8 +17,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
         function toggle() {
             var isRent = dealSelect.value === 'rent';
+            var isSaleLike = dealSelect.value === 'sale' || dealSelect.value === 'pre_sale';
             rentFieldIds.forEach(function (id) { hideRow(id, !isRent); });
-            saleFieldIds.forEach(function (id) { hideRow(id, isRent); });
+            saleFieldIds.forEach(function (id) { hideRow(id, !isSaleLike); });
         }
 
         dealSelect.addEventListener('change', toggle);

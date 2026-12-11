@@ -89,6 +89,8 @@ html[data-theme="dark"] .theme-toggle .icon-sun { display: inline; }
 .property-tags { display: flex; gap: .35rem; flex-wrap: wrap; }
 .tag { background: var(--bg); color: var(--text-muted); border-radius: 6px; padding: .15rem .5rem; font-size: .75rem; white-space: nowrap; }
 .badge-featured { background: #fff4d4; color: #8a6d00; border: 1px solid #f4e0a0; }
+.badge-sold { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+html[data-theme="dark"] .badge-sold { background: #4a2429; color: #fecaca; border-color: #783b43; }
 .property-price { margin-top: auto; display: flex; flex-direction: column; gap: .15rem; color: var(--text); font-size: .85rem; }
 .property-price strong { color: var(--brand); font-size: 1rem; }
 

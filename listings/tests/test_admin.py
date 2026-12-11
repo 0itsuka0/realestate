@@ -496,6 +496,7 @@ class AdminPresentationTests(TestCase):
         self.assertContains(response, 'data-upload-mode="server-image-deferred"')
         self.assertContains(response, 'data-upload-kind="property_image"')
         self.assertContains(response, 'data-upload-kind="video_poster"')
+        self.assertContains(response, '<option value="pre_sale">پیش‌فروش</option>')
         self.assertContains(
             response,
             f'data-upload-commit-url="{reverse("admin_media_upload_commit_images")}"',
