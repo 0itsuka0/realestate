@@ -81,7 +81,9 @@
                 {% if property.year_built %}
                 <div class="spec-item"><span>سال ساخت</span><strong>{{ property.year_built }}</strong></div>
                 {% endif %}
-                {% if property.floor is not None %}
+                {% if property.is_ground_floor %}
+                <div class="spec-item"><span>طبقه</span><strong>همکف</strong></div>
+                {% elif property.floor is not None %}
                 <div class="spec-item"><span>طبقه</span><strong>{{ property.floor }}</strong></div>
                 {% endif %}
                 {% if property.total_floors %}
@@ -89,14 +91,13 @@
                 {% endif %}
             </div>
 
-            {% if property.has_elevator or property.has_storage or property.has_parking or property.has_balcony or property.is_ground_floor %}
+            {% if property.has_elevator or property.has_storage or property.has_parking or property.has_balcony %}
             <h2 class="section-title">ویژگی‌ها و امکانات</h2>
             <div class="feature-grid">
                 {% if property.has_elevator %}<span class="feature-chip">🛗 آسانسور</span>{% endif %}
                 {% if property.has_storage %}<span class="feature-chip">📦 انباری</span>{% endif %}
                 {% if property.has_parking %}<span class="feature-chip">🅿️ پارکینگ</span>{% endif %}
                 {% if property.has_balcony %}<span class="feature-chip">🌿 بالکن</span>{% endif %}
-                {% if property.is_ground_floor %}<span class="feature-chip">🏠 طبقه همکف</span>{% endif %}
             </div>
             {% endif %}
 

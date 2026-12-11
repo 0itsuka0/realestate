@@ -499,6 +499,16 @@ class AdminPresentationTests(TestCase):
         self.assertContains(response, '<option value="pre_sale">پیش‌فروش</option>')
         self.assertContains(response, 'name="is_ground_floor"')
         self.assertContains(response, "طبقه همکف")
+        content = response.content.decode()
+        specifications_heading = content.index("<h2>مشخصات</h2>")
+        amenities_heading = content.index("<h2>ویژگی‌ها و امکانات</h2>")
+        ground_floor_checkbox = content.index('name="is_ground_floor"')
+        self.assertRegex(
+            content,
+            r'<input\\b(?=[^>]*\\bname="is_ground_floor")(?=[^>]*\\btype="checkbox")[^>]*>',
+        )
+        self.assertLess(specifications_heading, ground_floor_checkbox)
+        self.assertLess(ground_floor_checkbox, amenities_heading)
         self.assertContains(
             response,
             f'data-upload-commit-url="{reverse("admin_media_upload_commit_images")}"',

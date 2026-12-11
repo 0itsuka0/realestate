@@ -93,6 +93,7 @@ class Property(models.Model):
     bedrooms = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name='تعداد اتاق')
     year_built = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name='سال ساخت')
     floor = models.SmallIntegerField(null=True, blank=True, verbose_name='طبقه')
+    is_ground_floor = models.BooleanField(default=False, verbose_name='طبقه همکف')
     total_floors = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name='تعداد کل طبقات')
 
     # --- ویژگی‌ها و امکانات ---
@@ -100,7 +101,6 @@ class Property(models.Model):
     has_storage = models.BooleanField(default=False, verbose_name='انباری')
     has_parking = models.BooleanField(default=False, verbose_name='پارکینگ')
     has_balcony = models.BooleanField(default=False, verbose_name='بالکن')
-    is_ground_floor = models.BooleanField(default=False, verbose_name='طبقه همکف')
 
     # --- قیمت: فروش ---
     price = models.BigIntegerField(null=True, blank=True, validators=[MinValueValidator(0)], verbose_name='قیمت کل (تومان)')

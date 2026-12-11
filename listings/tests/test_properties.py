@@ -663,14 +663,15 @@ class PropertyDetailNumberTests(TestCase):
         self.assertContains(sale_response, "js/main.js")
         self.assertContains(rent_response, "js/main.js")
 
-class PropertyGroundFloorFeatureTests(TestCase):
-    def test_detail_page_displays_ground_floor_under_features_and_amenities(self):
+class PropertyGroundFloorSpecificationTests(TestCase):
+    def test_detail_page_displays_ground_floor_under_specifications_not_amenities(self):
         prop = Property.objects.create(
             title="فایل طبقه همکف",
             deal_type=Property.DEAL_SALE,
             usage_type=Property.USAGE_RESIDENTIAL,
             property_type=Property.PT_APARTMENT,
             is_ground_floor=True,
+            has_parking=True,
             status=Property.STATUS_ACTIVE,
         )
 
@@ -679,8 +680,34 @@ class PropertyGroundFloorFeatureTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "ویژگی‌ها و امکانات")
-        self.assertContains(response, "🏠 طبقه همکف")
+        html = response.content.decode()
+        specifications_position = html.index('<div class="spec-grid">')
+        ground_floor_position = html.index("<strong>همکف</strong>")
+        amenities_position = html.index('<div class="feature-grid">')
+
+        self.assertLess(specifications_position, ground_floor_position)
+        self.assertLess(ground_floor_position, amenities_position)
+        self.assertContains(response, "پارکینگ")
+        self.assertNotContains(response, "🏠 طبقه همکف")
+
+    def test_numeric_floor_remains_visible_for_non_ground_floor_properties(self):
+        prop = Property.objects.create(
+            title="فایل طبقه دوم",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            floor=2,
+            is_ground_floor=False,
+            status=Property.STATUS_ACTIVE,
+        )
+
+        response = self.client.get(
+            reverse("listings:detail_slug", args=[prop.pk, prop.slug])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "<span>طبقه</span><strong>2</strong>")
+        self.assertNotContains(response, "همکف")
 
 
 class PropertyMediaGalleryTests(TestCase):
