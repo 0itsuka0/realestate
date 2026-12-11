@@ -646,6 +646,7 @@ a.contact-value:hover { color: var(--brand); }
 .property-card-horizontal .property-cover-empty{min-height:208px;height:100%;padding:.5rem;text-align:center;font-size:.72rem}
 .property-card-horizontal .property-body{min-width:0;padding:.78rem .85rem;gap:.48rem}
 .property-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:.4rem;min-width:0}
+.property-card-badges{display:flex;align-items:flex-start;justify-content:flex-start;flex:0 0 auto;flex-wrap:wrap;gap:.28rem}
 .property-card-horizontal .property-title{min-width:0;min-height:2.55em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;white-space:normal;overflow:hidden;font-size:.91rem;line-height:1.55}
 .property-card-horizontal .property-card-heading .tag{flex:0 0 auto;font-size:.64rem}
 .property-card-horizontal .property-meta{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:.72rem}

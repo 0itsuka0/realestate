@@ -189,6 +189,28 @@ class PropertyListViewTests(TestCase):
         self.assertNotContains(second_page, "ملک معلق")
         self.assertNotContains(second_page, "ملک لغوشده")
 
+    def test_sold_and_featured_badges_share_card_heading(self):
+        Property.objects.create(
+            title="ملک ویژه معامله‌شده",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            status=Property.STATUS_SOLD,
+            is_featured=True,
+        )
+
+        response = self.client.get(reverse("listings:list"), {"page": "2"})
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertRegex(
+            html,
+            r'<div class="property-card-badges">\\s*<span class="tag badge-featured">ویژه</span>\\s*<span class="tag badge-sold">معامله شده</span>\\s*</div>',
+        )
+        self.assertNotRegex(
+            html,
+            r'<div class="property-tags">\\s*<span class="tag badge-sold">',
+        )
+
     def test_homepage_has_right_sidebar_and_four_collapsed_search_groups(self):
         response = self.client.get(reverse("listings:list"))
         self.assertEqual(response.status_code, 200)

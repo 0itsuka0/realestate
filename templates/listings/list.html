@@ -268,7 +268,11 @@
                 <div class="property-body">
                     <div class="property-card-heading">
                         <h3 class="property-title">{{ prop.title }}</h3>
-                        {% if prop.is_featured %}<span class="tag badge-featured">ویژه</span>{% endif %}
+                        {% if prop.is_featured or prop.status == 'sold' %}
+                        <div class="property-card-badges">
+                            {% if prop.is_featured %}<span class="tag badge-featured">ویژه</span>{% endif %}
+                            </div>
+                        {% endif %}
                     </div>
                     <div class="property-meta">
                         <span>{{ prop.city }}</span>
