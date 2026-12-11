@@ -289,6 +289,7 @@
                         <span class="tag">{{ prop.get_property_type_display }}</span>
                         {% if prop.area %}<span class="tag">{{ prop.area }} متر</span>{% endif %}
                         {% if prop.bedrooms %}<span class="tag">{{ prop.bedrooms }} اتاق</span>{% endif %}
+                        {% if prop.is_ground_floor %}<span class="tag">طبقه همکف</span>{% endif %}
                     </div>
                     <div class="property-price">
                         {% if prop.deal_type == 'sale' or prop.deal_type == 'pre_sale' %}

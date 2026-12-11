@@ -211,6 +211,39 @@ class PropertyListViewTests(TestCase):
             r'<div class="property-tags">\s*<span class="tag badge-sold">',
         )
 
+    def test_ground_floor_label_appears_only_on_matching_property_card(self):
+        ground_floor = Property.objects.create(
+            title="فایل دارای طبقه همکف",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            is_ground_floor=True,
+            status=Property.STATUS_ACTIVE,
+        )
+        upper_floor = Property.objects.create(
+            title="فایل طبقه غیرهمکف",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            is_ground_floor=False,
+            status=Property.STATUS_ACTIVE,
+        )
+
+        response = self.client.get(reverse("listings:list"))
+
+        self.assertEqual(response.status_code, 200)
+        card_html = [
+            article.split("</article>", 1)[0]
+            for article in response.content.decode().split(
+                '<article class="property-card property-card-horizontal">'
+            )[1:]
+        ]
+        ground_floor_card = next(card for card in card_html if ground_floor.title in card)
+        upper_floor_card = next(card for card in card_html if upper_floor.title in card)
+
+        self.assertIn('<span class="tag">طبقه همکف</span>', ground_floor_card)
+        self.assertNotIn("طبقه همکف", upper_floor_card)
+
     def test_homepage_has_right_sidebar_and_four_collapsed_search_groups(self):
         response = self.client.get(reverse("listings:list"))
         self.assertEqual(response.status_code, 200)
