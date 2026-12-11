@@ -5,6 +5,7 @@ from django.contrib.auth.models import Permission, User
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from listings.admin import PropertyAdmin
 from listings.models import (
     ContactItem,
     Property,
@@ -500,9 +501,11 @@ class AdminPresentationTests(TestCase):
         self.assertContains(response, 'name="is_ground_floor"')
         self.assertContains(response, "طبقه همکف")
         content = response.content.decode()
-        specifications_heading = content.index("<h2>مشخصات</h2>")
-        amenities_heading = content.index("<h2>ویژگی‌ها و امکانات</h2>")
-        ground_floor_checkbox = content.index('name="is_ground_floor"')
+        fieldsets = dict(PropertyAdmin.fieldsets)
+        specification_fields = fieldsets["مشخصات"]["fields"]
+        amenity_fields = fieldsets["ویژگی‌ها و امکانات"]["fields"]
+        self.assertIn("is_ground_floor", specification_fields)
+        self.assertNotIn("is_ground_floor", amenity_fields)
         self.assertRegex(
             content,
             r'<input\b(?=[^>]*\bname="is_ground_floor")(?=[^>]*\btype="checkbox")[^>]*>',
