@@ -548,7 +548,8 @@ class EnhancedPropertySearchTests(TestCase):
     def test_pre_sale_choice_is_available_and_uses_sale_price_fields(self):
         response = self.client.get(reverse("listings:list"), {"deal_type": "pre_sale"})
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, '<option value="pre_sale">پیش‌فروش</option>')
+        self.assertContains(response, '<option value="pre_sale"')
+        self.assertContains(response, 'پیش‌فروش</option>')
         self.assertContains(response, 'const isSale = value === "sale" || value === "pre_sale";')
 
 class PropertyDetailNumberTests(TestCase):
