@@ -64,6 +64,7 @@ SEO_FILTER_PARAMETERS = frozenset({
     "has_elevator",
     "has_storage",
     "has_balcony",
+    "is_ground_floor",
     "is_featured",
     "sort",
 })
@@ -215,6 +216,7 @@ def property_list_context(request):
         ("has_elevator", "has_elevator"),
         ("has_storage", "has_storage"),
         ("has_balcony", "has_balcony"),
+        ("is_ground_floor", "is_ground_floor"),
         ("is_featured", "is_featured"),
     ):
         if request.GET.get(parameter) in {"1", "true", "on"}:

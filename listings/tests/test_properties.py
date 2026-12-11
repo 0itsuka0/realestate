@@ -462,6 +462,38 @@ class AdvancedPropertySearchTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["count"], 1)
 
+    def test_ground_floor_filter_returns_only_marked_properties_and_preserves_selection(self):
+        ground_floor = Property.objects.create(
+            title="واحد طبقه همکف",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            is_ground_floor=True,
+            status=Property.STATUS_ACTIVE,
+        )
+        upper_floor = Property.objects.create(
+            title="واحد طبقه اول",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            is_ground_floor=False,
+            status=Property.STATUS_ACTIVE,
+        )
+
+        response = self.client.get(
+            reverse("listings:list"),
+            {"is_ground_floor": "1"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["count"], 1)
+        self.assertContains(response, ground_floor.title)
+        self.assertNotContains(response, upper_floor.title)
+        self.assertContains(
+            response,
+            '<input type="checkbox" name="is_ground_floor" value="1" checked>',
+        )
+
     def test_invalid_numeric_values_are_ignored_safely(self):
         response = self.client.get(
             reverse("listings:list"),
@@ -630,6 +662,26 @@ class PropertyDetailNumberTests(TestCase):
         self.assertContains(pre_sale_response, "js/main.js")
         self.assertContains(sale_response, "js/main.js")
         self.assertContains(rent_response, "js/main.js")
+
+class PropertyGroundFloorFeatureTests(TestCase):
+    def test_detail_page_displays_ground_floor_under_features_and_amenities(self):
+        prop = Property.objects.create(
+            title="فایل طبقه همکف",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            is_ground_floor=True,
+            status=Property.STATUS_ACTIVE,
+        )
+
+        response = self.client.get(
+            reverse("listings:detail_slug", args=[prop.pk, prop.slug])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "ویژگی‌ها و امکانات")
+        self.assertContains(response, "🏠 طبقه همکف")
+
 
 class PropertyMediaGalleryTests(TestCase):
     def setUp(self):

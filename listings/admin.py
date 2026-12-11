@@ -133,7 +133,7 @@ class PropertyAdmin(AdminModelAdmin):
         }),
         ('موقعیت', {'fields': ('province', 'city', 'neighborhood', 'address')}),
         ('مشخصات', {'fields': ('area', 'bedrooms', 'year_built', 'floor', 'total_floors')}),
-        ('ویژگی‌ها و امکانات', {'fields': ('has_elevator', 'has_storage', 'has_parking', 'has_balcony')}),
+        ('ویژگی‌ها و امکانات', {'fields': ('has_elevator', 'has_storage', 'has_parking', 'has_balcony', 'is_ground_floor')}),
         ('قیمت — فروش و پیش‌فروش', {'fields': ('price', 'price_per_meter'), 'classes': ('sale-price-group',)}),
         ('قیمت — اجاره', {'fields': ('deposit', 'rent', 'is_convertible'), 'classes': ('rent-price-group',)}),
         ('تماس و توضیحات', {'fields': ('phone', 'description')}),
