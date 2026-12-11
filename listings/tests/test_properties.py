@@ -181,8 +181,9 @@ class PropertyListViewTests(TestCase):
         self.assertEqual(second_page.status_code, 200)
         self.assertContains(second_page, "ملک فروخته‌شده")
         self.assertContains(second_page, 'class="tag badge-sold">معامله شده</span>')
+        second_page_properties = list(second_page.context["properties"])
         self.assertEqual(
-            second_page.context["properties"][-1].status,
+            second_page_properties[-1].status,
             Property.STATUS_SOLD,
         )
         self.assertNotContains(second_page, "ملک معلق")
@@ -234,7 +235,11 @@ class PropertyListViewTests(TestCase):
         response = self.client.get(reverse("listings:list"), {"page": "2"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["page_obj"].number, 2)
-        self.assertEqual(len(response.context["properties"]), 1)
+        self.assertEqual(len(response.context["properties"]), 2)
+        self.assertEqual(
+            [prop.status for prop in response.context["properties"]],
+            [Property.STATUS_ACTIVE, Property.STATUS_SOLD],
+        )
 
     def test_first_row_property_images_are_eager_and_later_images_are_lazy(self):
         properties = []
