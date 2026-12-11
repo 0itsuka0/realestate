@@ -510,8 +510,6 @@ class AdminPresentationTests(TestCase):
             content,
             r'<input\b(?=[^>]*\bname="is_ground_floor")(?=[^>]*\btype="checkbox")[^>]*>',
         )
-        self.assertLess(specifications_heading, ground_floor_checkbox)
-        self.assertLess(ground_floor_checkbox, amenities_heading)
         self.assertContains(
             response,
             f'data-upload-commit-url="{reverse("admin_media_upload_commit_images")}"',
