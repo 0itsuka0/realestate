@@ -505,7 +505,7 @@ class AdminPresentationTests(TestCase):
         ground_floor_checkbox = content.index('name="is_ground_floor"')
         self.assertRegex(
             content,
-            r'<input\\b(?=[^>]*\\bname="is_ground_floor")(?=[^>]*\\btype="checkbox")[^>]*>',
+            r'<input\b(?=[^>]*\bname="is_ground_floor")(?=[^>]*\btype="checkbox")[^>]*>',
         )
         self.assertLess(specifications_heading, ground_floor_checkbox)
         self.assertLess(ground_floor_checkbox, amenities_heading)
