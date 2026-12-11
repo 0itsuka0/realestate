@@ -204,11 +204,11 @@ class PropertyListViewTests(TestCase):
         html = response.content.decode()
         self.assertRegex(
             html,
-            r'<div class="property-card-badges">\\s*<span class="tag badge-featured">ویژه</span>\\s*<span class="tag badge-sold">معامله شده</span>\\s*</div>',
+            r'<div class="property-card-badges">\s*<span class="tag badge-featured">ویژه</span>\s*<span class="tag badge-sold">معامله شده</span>\s*</div>',
         )
         self.assertNotRegex(
             html,
-            r'<div class="property-tags">\\s*<span class="tag badge-sold">',
+            r'<div class="property-tags">\s*<span class="tag badge-sold">',
         )
 
     def test_homepage_has_right_sidebar_and_four_collapsed_search_groups(self):

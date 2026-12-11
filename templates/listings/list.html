@@ -271,7 +271,8 @@
                         {% if prop.is_featured or prop.status == 'sold' %}
                         <div class="property-card-badges">
                             {% if prop.is_featured %}<span class="tag badge-featured">ویژه</span>{% endif %}
-                            </div>
+                            {% if prop.status == 'sold' %}<span class="tag badge-sold">{{ prop.get_status_display }}</span>{% endif %}
+                        </div>
                         {% endif %}
                     </div>
                     <div class="property-meta">
@@ -279,7 +280,6 @@
                         {% if prop.neighborhood %}<span class="dot">•</span><span>{{ prop.neighborhood }}</span>{% endif %}
                     </div>
                     <div class="property-tags">
-                        {% if prop.status == 'sold' %}<span class="tag badge-sold">{{ prop.get_status_display }}</span>{% endif %}
                         <span class="tag">{{ prop.get_deal_type_display }}</span>
                         <span class="tag">{{ prop.get_usage_type_display }}</span>
                         <span class="tag">{{ prop.get_property_type_display }}</span>
