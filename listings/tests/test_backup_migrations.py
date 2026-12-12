@@ -2,7 +2,6 @@ import shutil
 import sqlite3
 import tempfile
 import unittest
-import uuid
 from pathlib import Path
 
 from django.db import connections
