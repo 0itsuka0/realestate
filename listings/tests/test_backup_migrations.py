@@ -1,17 +1,19 @@
 import shutil
 import sqlite3
 import tempfile
-import unittest
+from contextlib import contextmanager
 from pathlib import Path
 
+from django.conf import settings
 from django.db import connections
 from django.db.migrations.executor import MigrationExecutor
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 
 from listings.backup_service import BackupError, _migrate_staged_database, apply_restore
 
 
-class BackupMigrationCompatibilityTests(unittest.TestCase):
+class BackupMigrationCompatibilityTests(SimpleTestCase):
+    databases = {"default"}
 
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
@@ -21,17 +23,27 @@ class BackupMigrationCompatibilityTests(unittest.TestCase):
         connections.close_all()
         self.temporary.cleanup()
 
+    @contextmanager
+    def _default_database_path(self, database_path):
+        connection = connections["default"]
+        configs = (
+            (settings.DATABASES["default"], settings.DATABASES["default"]["NAME"]),
+            (connections.databases["default"], connections.databases["default"]["NAME"]),
+            (connection.settings_dict, connection.settings_dict["NAME"]),
+        )
+        connections.close_all()
+        for config, _original_name in configs:
+            config["NAME"] = str(database_path)
+        try:
+            yield connection
+        finally:
+            connections.close_all()
+            for config, original_name in configs:
+                config["NAME"] = original_name
+
     def _create_legacy_database(self, database_path, target_migration, property_values=None):
         database_path.parent.mkdir(parents=True, exist_ok=True)
-        connection = connections["default"]
-        original_settings = connection.settings_dict.copy()
-        staged_settings = original_settings.copy()
-        staged_settings["NAME"] = str(database_path)
-        try:
-            connections.close_all()
-            connection.settings_dict.clear()
-            connection.settings_dict.update(staged_settings)
-
+        with self._default_database_path(database_path) as connection:
             executor = MigrationExecutor(connection)
             targets = [("listings", target_migration)]
             executor.migrate(targets)
@@ -45,10 +57,6 @@ class BackupMigrationCompatibilityTests(unittest.TestCase):
             values.update(property_values or {})
             legacy_property = HistoricalProperty.objects.using("default").create(**values)
             return legacy_property.pk
-        finally:
-            connections.close_all()
-            connection.settings_dict.clear()
-            connection.settings_dict.update(original_settings)
 
     @staticmethod
     def _create_live_database(database_path):
@@ -94,36 +102,28 @@ class BackupMigrationCompatibilityTests(unittest.TestCase):
         media_root.mkdir(parents=True)
         (media_root / "live.txt").write_text("current-live-media", encoding="utf-8")
 
-        with override_settings(
-            PERSISTENT_ROOT=persistent_root,
-            MEDIA_ROOT=media_root,
-            DATABASES={
-                "default": {
-                    "ENGINE": "django.db.backends.sqlite3",
-                    "NAME": str(live_database),
-                }
-            },
-        ):
-            apply_restore(verified)
+        with override_settings(PERSISTENT_ROOT=persistent_root, MEDIA_ROOT=media_root):
+            with self._default_database_path(live_database):
+                apply_restore(verified)
 
-            from listings.models import Property
+                from listings.models import Property
 
-            restored_property = Property.objects.using("default").get(pk=property_id)
-            self.assertEqual(restored_property.title, "ملک ثبت‌شده در نسخه قدیمی")
-            self.assertEqual(restored_property.deal_type, "sale")
-            self.assertFalse(restored_property.is_ground_floor)
+                restored_property = Property.objects.using("default").get(pk=property_id)
+                self.assertEqual(restored_property.title, "ملک ثبت‌شده در نسخه قدیمی")
+                self.assertEqual(restored_property.deal_type, "sale")
+                self.assertFalse(restored_property.is_ground_floor)
 
-            # The upgraded database must support both newly deployed features.
-            presale_property = Property.objects.using("default").create(
-                title="ملک پیش‌فروش پس از بازیابی",
-                deal_type="pre_sale",
-                property_type="apartment",
-            )
-            self.assertEqual(presale_property.deal_type, "pre_sale")
-            restored_property.is_ground_floor = True
-            restored_property.save(update_fields=["is_ground_floor"])
-            restored_property.refresh_from_db(using="default")
-            self.assertTrue(restored_property.is_ground_floor)
+                # The upgraded database must support both newly deployed features.
+                presale_property = Property.objects.using("default").create(
+                    title="ملک پیش‌فروش پس از بازیابی",
+                    deal_type="pre_sale",
+                    property_type="apartment",
+                )
+                self.assertEqual(presale_property.deal_type, "pre_sale")
+                restored_property.is_ground_floor = True
+                restored_property.save(update_fields=["is_ground_floor"])
+                restored_property.refresh_from_db(using="default")
+                self.assertTrue(restored_property.is_ground_floor)
 
         connection = sqlite3.connect(live_database)
         try:
@@ -163,18 +163,10 @@ class BackupMigrationCompatibilityTests(unittest.TestCase):
         (media_root / "live.txt").write_text("must-remain", encoding="utf-8")
         original_database_bytes = live_database.read_bytes()
 
-        with override_settings(
-            PERSISTENT_ROOT=persistent_root,
-            MEDIA_ROOT=media_root,
-            DATABASES={
-                "default": {
-                    "ENGINE": "django.db.backends.sqlite3",
-                    "NAME": str(live_database),
-                }
-            },
-        ):
-            with self.assertRaises(BackupError):
-                apply_restore(verified)
+        with override_settings(PERSISTENT_ROOT=persistent_root, MEDIA_ROOT=media_root):
+            with self._default_database_path(live_database):
+                with self.assertRaises(BackupError):
+                    apply_restore(verified)
 
         self.assertEqual(live_database.read_bytes(), original_database_bytes)
         self.assertEqual(
