@@ -19,9 +19,11 @@ class Property(models.Model):
     # نوع معامله
     DEAL_SALE = 'sale'
     DEAL_RENT = 'rent'
+    DEAL_PRE_SALE = 'pre_sale'
     DEAL_CHOICES = [
         (DEAL_SALE, 'فروش'),
         (DEAL_RENT, 'اجاره'),
+        (DEAL_PRE_SALE, 'پیش‌فروش'),
     ]
 
     # کاربری
@@ -52,8 +54,10 @@ class Property(models.Model):
     PT_MATRIX = {
         (DEAL_RENT, USAGE_RESIDENTIAL): ["apartment", "house_villa"],
         (DEAL_SALE, USAGE_RESIDENTIAL): ["apartment", "house_villa", "land_old"],
+        (DEAL_PRE_SALE, USAGE_RESIDENTIAL): ["apartment", "house_villa", "land_old"],
         (DEAL_RENT, USAGE_COMMERCIAL): ["office", "shop", "industrial"],
         (DEAL_SALE, USAGE_COMMERCIAL): [PT_OFFICE, PT_SHOP, PT_INDUSTRIAL],
+        (DEAL_PRE_SALE, USAGE_COMMERCIAL): [PT_OFFICE, PT_SHOP, PT_INDUSTRIAL],
     }
 
     # وضعیت فایل
@@ -89,6 +93,7 @@ class Property(models.Model):
     bedrooms = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name='تعداد اتاق')
     year_built = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name='سال ساخت')
     floor = models.SmallIntegerField(null=True, blank=True, verbose_name='طبقه')
+    is_ground_floor = models.BooleanField(default=False, verbose_name='طبقه همکف')
     total_floors = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name='تعداد کل طبقات')
 
     # --- ویژگی‌ها و امکانات ---
@@ -163,7 +168,7 @@ class Property(models.Model):
                         property_type__in=['apartment', 'house_villa'],
                     )
                     | Q(
-                        deal_type='sale',
+                        deal_type__in=['sale', 'pre_sale'],
                         usage_type='residential',
                         property_type__in=['apartment', 'house_villa', 'land_old'],
                     )
@@ -173,7 +178,7 @@ class Property(models.Model):
                         property_type__in=['office', 'shop', 'industrial'],
                     )
                     | Q(
-                        deal_type='sale',
+                        deal_type__in=['sale', 'pre_sale'],
                         usage_type='commercial',
                         property_type__in=['office', 'shop', 'industrial'],
                     )

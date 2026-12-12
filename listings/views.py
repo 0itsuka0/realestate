@@ -58,7 +58,7 @@ def _property_meta_description(prop):
     location = "، ".join(part for part in (prop.province, prop.city, prop.neighborhood) if part)
     if location:
         parts.append(location)
-    if prop.deal_type == Property.DEAL_SALE and prop.price:
+    if prop.deal_type in {Property.DEAL_SALE, Property.DEAL_PRE_SALE} and prop.price:
         parts.append(f"قیمت {prop.price:,} تومان")
     elif prop.deal_type == Property.DEAL_RENT:
         if prop.deposit:
@@ -117,12 +117,12 @@ def _is_direct_video_url(video_url):
 
 
 def property_detail(request, pk, slug):
-    # Public detail pages are available only for active property listings.
-    # Inactive records remain accessible to authorized staff through the admin.
+    # Active and sold listings are public; suspended and cancelled records
+    # remain accessible only to authorized staff through the admin.
     prop = get_object_or_404(
-        Property.objects.filter(status=Property.STATUS_ACTIVE).prefetch_related(
-            "images", "videos"
-        ),
+        Property.objects.filter(
+            status__in=(Property.STATUS_ACTIVE, Property.STATUS_SOLD)
+        ).prefetch_related("images", "videos"),
         pk=pk,
     )
 

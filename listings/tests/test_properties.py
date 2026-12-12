@@ -55,6 +55,7 @@ class PropertyDatabaseConstraintTests(TestCase):
 
     def test_database_rejects_unsupported_choice_values(self):
         invalid_creators = (
+            lambda: Property.objects.create(**{**self.property_values, "deal_type": "unknown"}),
             lambda: Property.objects.create(**self.property_values, status="archived"),
             lambda: ContactItem.objects.create(
                 label="پیوند نامعتبر", value="نمونه", item_type="iframe"
@@ -73,6 +74,21 @@ class PropertyDatabaseConstraintTests(TestCase):
                 with self.assertRaises(IntegrityError):
                     with transaction.atomic():
                         create_record()
+
+    def test_database_accepts_pre_sale_for_residential_and_commercial_properties(self):
+        for usage_type, property_type in (
+            (Property.USAGE_RESIDENTIAL, Property.PT_APARTMENT),
+            (Property.USAGE_COMMERCIAL, Property.PT_SHOP),
+        ):
+            with self.subTest(usage_type=usage_type, property_type=property_type):
+                prop = Property.objects.create(
+                    title="فایل پیش‌فروش آزمایشی",
+                    deal_type=Property.DEAL_PRE_SALE,
+                    usage_type=usage_type,
+                    property_type=property_type,
+                )
+                self.assertEqual(prop.deal_type, Property.DEAL_PRE_SALE)
+
 
 class PropertyModelTests(TestCase):
     def test_valid_residential_sale_combination(self):
@@ -135,12 +151,98 @@ class PropertyListViewTests(TestCase):
             area=100,
             status=Property.STATUS_SOLD,
         )
+        Property.objects.create(
+            title="ملک معلق",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            status=Property.STATUS_SUSPENDED,
+        )
+        Property.objects.create(
+            title="ملک لغوشده",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            status=Property.STATUS_CANCELLED,
+        )
 
-    def test_only_active_properties_are_listed(self):
-        response = self.client.get(reverse("listings:list"))
+    def test_active_and_sold_properties_are_listed_with_sold_after_active(self):
+        first_page = self.client.get(reverse("listings:list"))
+        self.assertEqual(first_page.status_code, 200)
+        self.assertEqual(first_page.context["count"], 14)
+        self.assertTrue(
+            all(prop.status == Property.STATUS_ACTIVE for prop in first_page.context["properties"])
+        )
+        self.assertNotContains(first_page, "ملک فروخته‌شده")
+        self.assertNotContains(first_page, "ملک معلق")
+        self.assertNotContains(first_page, "ملک لغوشده")
+
+        second_page = self.client.get(reverse("listings:list"), {"page": "2"})
+        self.assertEqual(second_page.status_code, 200)
+        self.assertContains(second_page, "ملک فروخته‌شده")
+        self.assertContains(second_page, 'class="tag badge-sold">معامله شده</span>')
+        second_page_properties = list(second_page.context["properties"])
+        self.assertEqual(
+            second_page_properties[-1].status,
+            Property.STATUS_SOLD,
+        )
+        self.assertNotContains(second_page, "ملک معلق")
+        self.assertNotContains(second_page, "ملک لغوشده")
+
+    def test_sold_and_featured_badges_share_card_heading(self):
+        Property.objects.create(
+            title="ملک ویژه معامله‌شده",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            status=Property.STATUS_SOLD,
+            is_featured=True,
+        )
+
+        response = self.client.get(reverse("listings:list"), {"page": "2"})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["count"], 13)
-        self.assertNotContains(response, "ملک فروخته‌شده")
+        html = response.content.decode()
+        self.assertRegex(
+            html,
+            r'<div class="property-card-badges">\s*<span class="tag badge-featured">ویژه</span>\s*<span class="tag badge-sold">معامله شده</span>\s*</div>',
+        )
+        self.assertNotRegex(
+            html,
+            r'<div class="property-tags">\s*<span class="tag badge-sold">',
+        )
+
+    def test_ground_floor_label_appears_only_on_matching_property_card(self):
+        ground_floor = Property.objects.create(
+            title="فایل دارای طبقه همکف",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            is_ground_floor=True,
+            status=Property.STATUS_ACTIVE,
+        )
+        upper_floor = Property.objects.create(
+            title="فایل طبقه غیرهمکف",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            is_ground_floor=False,
+            status=Property.STATUS_ACTIVE,
+        )
+
+        response = self.client.get(reverse("listings:list"))
+
+        self.assertEqual(response.status_code, 200)
+        card_html = [
+            article.split("</article>", 1)[0]
+            for article in response.content.decode().split(
+                '<article class="property-card property-card-horizontal">'
+            )[1:]
+        ]
+        ground_floor_card = next(card for card in card_html if ground_floor.title in card)
+        upper_floor_card = next(card for card in card_html if upper_floor.title in card)
+
+        self.assertIn('<span class="tag">طبقه همکف</span>', ground_floor_card)
+        self.assertNotIn("طبقه همکف", upper_floor_card)
 
     def test_homepage_has_right_sidebar_and_four_collapsed_search_groups(self):
         response = self.client.get(reverse("listings:list"))
@@ -188,7 +290,11 @@ class PropertyListViewTests(TestCase):
         response = self.client.get(reverse("listings:list"), {"page": "2"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["page_obj"].number, 2)
-        self.assertEqual(len(response.context["properties"]), 1)
+        self.assertEqual(len(response.context["properties"]), 2)
+        self.assertEqual(
+            [prop.status for prop in response.context["properties"]],
+            [Property.STATUS_ACTIVE, Property.STATUS_SOLD],
+        )
 
     def test_first_row_property_images_are_eager_and_later_images_are_lazy(self):
         properties = []
@@ -389,6 +495,38 @@ class AdvancedPropertySearchTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["count"], 1)
 
+    def test_ground_floor_filter_returns_only_marked_properties_and_preserves_selection(self):
+        ground_floor = Property.objects.create(
+            title="واحد طبقه همکف",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            is_ground_floor=True,
+            status=Property.STATUS_ACTIVE,
+        )
+        upper_floor = Property.objects.create(
+            title="واحد طبقه اول",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            is_ground_floor=False,
+            status=Property.STATUS_ACTIVE,
+        )
+
+        response = self.client.get(
+            reverse("listings:list"),
+            {"is_ground_floor": "1"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["count"], 1)
+        self.assertContains(response, ground_floor.title)
+        self.assertNotContains(response, upper_floor.title)
+        self.assertContains(
+            response,
+            '<input type="checkbox" name="is_ground_floor" value="1" checked>',
+        )
+
     def test_invalid_numeric_values_are_ignored_safely(self):
         response = self.client.get(
             reverse("listings:list"),
@@ -463,6 +601,49 @@ class EnhancedPropertySearchTests(TestCase):
         self.assertEqual(response.context["sort"], "newest")
         self.assertEqual(response.context["count"], 2)
 
+    def test_pre_sale_uses_sale_price_range_and_sorting(self):
+        cheaper = Property.objects.create(
+            title="پیش‌فروش با قیمت کمتر",
+            deal_type=Property.DEAL_PRE_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            price=2_000_000_000,
+            status=Property.STATUS_ACTIVE,
+        )
+        more_expensive = Property.objects.create(
+            title="پیش‌فروش با قیمت بیشتر",
+            deal_type=Property.DEAL_PRE_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            price=4_000_000_000,
+            status=Property.STATUS_ACTIVE,
+        )
+        response = self.client.get(
+            reverse("listings:list"),
+            {"deal_type": "pre_sale", "price_min": "3,000,000,000", "sort": "price_asc"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["count"], 1)
+        self.assertContains(response, more_expensive.title)
+        self.assertContains(response, "۴٬۰۰۰٬۰۰۰٬۰۰۰")
+        self.assertNotContains(response, cheaper.title)
+
+        all_pre_sales = self.client.get(
+            reverse("listings:list"),
+            {"deal_type": "pre_sale", "sort": "price_asc"},
+        )
+        self.assertEqual(
+            [prop.pk for prop in all_pre_sales.context["properties"]],
+            [cheaper.pk, more_expensive.pk],
+        )
+
+    def test_pre_sale_choice_is_available_and_uses_sale_price_fields(self):
+        response = self.client.get(reverse("listings:list"), {"deal_type": "pre_sale"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '<option value="pre_sale"')
+        self.assertContains(response, 'پیش‌فروش</option>')
+        self.assertContains(response, 'const isSale = value === "sale" || value === "pre_sale";')
+
 class PropertyDetailNumberTests(TestCase):
     def test_detail_page_formats_sale_and_rental_money_in_persian(self):
         sale = Property.objects.create(
@@ -483,20 +664,84 @@ class PropertyDetailNumberTests(TestCase):
             rent=45_678_900,
             status=Property.STATUS_ACTIVE,
         )
+        pre_sale = Property.objects.create(
+            title="فایل پیش‌فروش برای جزئیات",
+            deal_type=Property.DEAL_PRE_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            price=2_345_678_900,
+            price_per_meter=23_456_789,
+            status=Property.STATUS_ACTIVE,
+        )
 
         sale_response = self.client.get(reverse("listings:detail_slug", args=[sale.pk, sale.slug]))
         rent_response = self.client.get(reverse("listings:detail_slug", args=[rent.pk, rent.slug]))
+        pre_sale_response = self.client.get(
+            reverse("listings:detail_slug", args=[pre_sale.pk, pre_sale.slug])
+        )
 
         self.assertEqual(sale_response.status_code, 200)
         self.assertEqual(rent_response.status_code, 200)
+        self.assertEqual(pre_sale_response.status_code, 200)
         self.assertContains(sale_response, "۱٬۲۳۴٬۵۶۷٬۸۹۰")
         self.assertContains(sale_response, "۱۲٬۳۴۵٬۶۷۸")
         self.assertContains(sale_response, "تومان")
         self.assertContains(rent_response, "۹۸۷٬۶۵۴٬۳۲۱")
         self.assertContains(rent_response, "۴۵٬۶۷۸٬۹۰۰")
         self.assertContains(rent_response, "تومان")
+        self.assertContains(pre_sale_response, "۲٬۳۴۵٬۶۷۸٬۹۰۰")
+        self.assertContains(pre_sale_response, "۲۳٬۴۵۶٬۷۸۹")
+        self.assertContains(pre_sale_response, "پیش‌فروش")
+        self.assertContains(pre_sale_response, "js/main.js")
         self.assertContains(sale_response, "js/main.js")
         self.assertContains(rent_response, "js/main.js")
+
+class PropertyGroundFloorSpecificationTests(TestCase):
+    def test_detail_page_displays_ground_floor_under_specifications_not_amenities(self):
+        prop = Property.objects.create(
+            title="فایل طبقه همکف",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            is_ground_floor=True,
+            has_parking=True,
+            status=Property.STATUS_ACTIVE,
+        )
+
+        response = self.client.get(
+            reverse("listings:detail_slug", args=[prop.pk, prop.slug])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        specifications_position = html.index('<div class="spec-grid">')
+        ground_floor_position = html.index("<strong>همکف</strong>")
+        amenities_position = html.index('<div class="feature-grid">')
+
+        self.assertLess(specifications_position, ground_floor_position)
+        self.assertLess(ground_floor_position, amenities_position)
+        self.assertContains(response, "پارکینگ")
+        self.assertNotContains(response, "🏠 طبقه همکف")
+
+    def test_numeric_floor_remains_visible_for_non_ground_floor_properties(self):
+        prop = Property.objects.create(
+            title="فایل طبقه دوم",
+            deal_type=Property.DEAL_SALE,
+            usage_type=Property.USAGE_RESIDENTIAL,
+            property_type=Property.PT_APARTMENT,
+            floor=2,
+            is_ground_floor=False,
+            status=Property.STATUS_ACTIVE,
+        )
+
+        response = self.client.get(
+            reverse("listings:detail_slug", args=[prop.pk, prop.slug])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "<span>طبقه</span><strong>2</strong>")
+        self.assertNotContains(response, "همکف")
+
 
 class PropertyMediaGalleryTests(TestCase):
     def setUp(self):

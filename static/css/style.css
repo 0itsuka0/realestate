@@ -89,6 +89,8 @@ html[data-theme="dark"] .theme-toggle .icon-sun { display: inline; }
 .property-tags { display: flex; gap: .35rem; flex-wrap: wrap; }
 .tag { background: var(--bg); color: var(--text-muted); border-radius: 6px; padding: .15rem .5rem; font-size: .75rem; white-space: nowrap; }
 .badge-featured { background: #fff4d4; color: #8a6d00; border: 1px solid #f4e0a0; }
+.badge-sold { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+html[data-theme="dark"] .badge-sold { background: #4a2429; color: #fecaca; border-color: #783b43; }
 .property-price { margin-top: auto; display: flex; flex-direction: column; gap: .15rem; color: var(--text); font-size: .85rem; }
 .property-price strong { color: var(--brand); font-size: 1rem; }
 
@@ -644,6 +646,7 @@ a.contact-value:hover { color: var(--brand); }
 .property-card-horizontal .property-cover-empty{min-height:208px;height:100%;padding:.5rem;text-align:center;font-size:.72rem}
 .property-card-horizontal .property-body{min-width:0;padding:.78rem .85rem;gap:.48rem}
 .property-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:.4rem;min-width:0}
+.property-card-badges{display:flex;align-items:flex-start;justify-content:flex-start;flex:0 0 auto;flex-wrap:wrap;gap:.28rem}
 .property-card-horizontal .property-title{min-width:0;min-height:2.55em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;white-space:normal;overflow:hidden;font-size:.91rem;line-height:1.55}
 .property-card-horizontal .property-card-heading .tag{flex:0 0 auto;font-size:.64rem}
 .property-card-horizontal .property-meta{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:.72rem}

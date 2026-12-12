@@ -3,7 +3,7 @@ import unicodedata
 
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.http import Http404
-from django.db.models import Prefetch, Q
+from django.db.models import Case, IntegerField, Prefetch, Q, Value, When
 
 from listings.models import Property, PropertyImage
 
@@ -64,6 +64,7 @@ SEO_FILTER_PARAMETERS = frozenset({
     "has_elevator",
     "has_storage",
     "has_balcony",
+    "is_ground_floor",
     "is_featured",
     "sort",
 })
@@ -126,8 +127,12 @@ def property_list_context(request):
     main_image_queryset = PropertyImage.objects.only(
         "id", "property_id", "image", "optimized_image", "order"
     ).order_by("order", "id")[:1]
+    # Sold properties remain discoverable from the homepage. Suspended and
+    # cancelled records stay private, and active listings are ordered first below.
     queryset = (
-        Property.objects.filter(status=Property.STATUS_ACTIVE)
+        Property.objects.filter(
+            status__in=(Property.STATUS_ACTIVE, Property.STATUS_SOLD)
+        )
         .defer("address", "description")
         .prefetch_related(
             Prefetch(
@@ -193,7 +198,7 @@ def property_list_context(request):
     rent_min = _to_int(request.GET.get("rent_min"))
     rent_max = _to_int(request.GET.get("rent_max"))
 
-    if deal_type == Property.DEAL_SALE:
+    if deal_type in {Property.DEAL_SALE, Property.DEAL_PRE_SALE}:
         queryset = _apply_range(queryset, "price", price_min, price_max)
     elif deal_type == Property.DEAL_RENT:
         queryset = _apply_range(queryset, "deposit", deposit_min, deposit_max)
@@ -211,27 +216,33 @@ def property_list_context(request):
         ("has_elevator", "has_elevator"),
         ("has_storage", "has_storage"),
         ("has_balcony", "has_balcony"),
+        ("is_ground_floor", "is_ground_floor"),
         ("is_featured", "is_featured"),
     ):
         if request.GET.get(parameter) in {"1", "true", "on"}:
             queryset = queryset.filter(**{field_name: True})
 
     sort = request.GET.get("sort", "newest").strip()
+    active_first = Case(
+        When(status=Property.STATUS_ACTIVE, then=Value(0)),
+        default=Value(1),
+        output_field=IntegerField(),
+    )
     if sort == "oldest":
-        queryset = queryset.order_by("created_at")
+        queryset = queryset.order_by(active_first, "created_at")
     elif sort in {"price_asc", "price_desc"} and deal_type in {
-        Property.DEAL_SALE, Property.DEAL_RENT
+        Property.DEAL_SALE, Property.DEAL_PRE_SALE, Property.DEAL_RENT
     }:
         direction = "" if sort == "price_asc" else "-"
         if deal_type == Property.DEAL_RENT:
             queryset = queryset.order_by(
-                f"{direction}deposit", f"{direction}rent", "-created_at"
+                active_first, f"{direction}deposit", f"{direction}rent", "-created_at"
             )
         else:
-            queryset = queryset.order_by(f"{direction}price", "-created_at")
+            queryset = queryset.order_by(active_first, f"{direction}price", "-created_at")
     else:
         sort = "newest"
-        queryset = queryset.order_by("-is_featured", "-created_at")
+        queryset = queryset.order_by(active_first, "-is_featured", "-created_at")
 
     property_choices_grouped = [
         (

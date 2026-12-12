@@ -5,6 +5,7 @@ from django.contrib.auth.models import Permission, User
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from listings.admin import PropertyAdmin
 from listings.models import (
     ContactItem,
     Property,
@@ -496,6 +497,19 @@ class AdminPresentationTests(TestCase):
         self.assertContains(response, 'data-upload-mode="server-image-deferred"')
         self.assertContains(response, 'data-upload-kind="property_image"')
         self.assertContains(response, 'data-upload-kind="video_poster"')
+        self.assertContains(response, '<option value="pre_sale">پیش‌فروش</option>')
+        self.assertContains(response, 'name="is_ground_floor"')
+        self.assertContains(response, "طبقه همکف")
+        content = response.content.decode()
+        fieldsets = dict(PropertyAdmin.fieldsets)
+        specification_fields = fieldsets["مشخصات"]["fields"]
+        amenity_fields = fieldsets["ویژگی‌ها و امکانات"]["fields"]
+        self.assertIn("is_ground_floor", specification_fields)
+        self.assertNotIn("is_ground_floor", amenity_fields)
+        self.assertRegex(
+            content,
+            r'<input\b(?=[^>]*\bname="is_ground_floor")(?=[^>]*\btype="checkbox")[^>]*>',
+        )
         self.assertContains(
             response,
             f'data-upload-commit-url="{reverse("admin_media_upload_commit_images")}"',

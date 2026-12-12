@@ -22,7 +22,7 @@
     {% if site_json_ld %}<script type="application/ld+json">{{ site_json_ld }}</script>{% endif %}
     {% block structured_data %}{% endblock %}
     <link rel="stylesheet" href="{% static 'css/bootstrap.rtl.min.css' %}">
-    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261209-1">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261212-2">
     <script>
         (function () {
             try {
@@ -56,6 +56,8 @@
                    class="{% if request.GET.deal_type == 'rent' and request.GET.usage_type == 'residential' %}active{% endif %}">اجاره مسکونی</a>
                 <a href="{% url 'listings:list' %}?deal_type=sale&usage_type=residential"
                    class="{% if request.GET.deal_type == 'sale' and request.GET.usage_type == 'residential' %}active{% endif %}">فروش مسکونی</a>
+                <a href="{% url 'listings:list' %}?deal_type=pre_sale"
+                   class="{% if request.GET.deal_type == 'pre_sale' %}active{% endif %}">پیش‌فروش</a>
                 <a href="{% url 'listings:list' %}?deal_type=rent&usage_type=commercial"
                    class="{% if request.GET.deal_type == 'rent' and request.GET.usage_type == 'commercial' %}active{% endif %}">اجاره تجاری</a>
                 <a href="{% url 'listings:list' %}?deal_type=sale&usage_type=commercial"
