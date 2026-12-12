@@ -1,18 +1,18 @@
 import shutil
 import sqlite3
 import tempfile
+import unittest
 import uuid
 from pathlib import Path
 
 from django.db import connections
 from django.db.migrations.executor import MigrationExecutor
-from django.test import SimpleTestCase, override_settings
+from django.test import override_settings
 
 from listings.backup_service import BackupError, _migrate_staged_database, apply_restore
 
 
-class BackupMigrationCompatibilityTests(SimpleTestCase):
-    databases = "__all__"
+class BackupMigrationCompatibilityTests(unittest.TestCase):
 
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
