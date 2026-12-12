@@ -22,29 +22,17 @@ class BackupMigrationCompatibilityTests(unittest.TestCase):
         connections.close_all()
         self.temporary.cleanup()
 
-    def _register_database_alias(self, database_path):
-        alias = f"_backup_migration_test_{uuid.uuid4().hex}"
-        config = connections.databases["default"].copy()
-        config["NAME"] = str(database_path)
-        connections.databases[alias] = config
-        return alias
-
-    def _remove_database_alias(self, alias):
-        try:
-            connections[alias].close()
-        except Exception:
-            pass
-        try:
-            delattr(connections._connections, alias)
-        except AttributeError:
-            pass
-        connections.databases.pop(alias, None)
-
     def _create_legacy_database(self, database_path, target_migration, property_values=None):
         database_path.parent.mkdir(parents=True, exist_ok=True)
-        alias = self._register_database_alias(database_path)
+        connection = connections["default"]
+        original_settings = connection.settings_dict.copy()
+        staged_settings = original_settings.copy()
+        staged_settings["NAME"] = str(database_path)
         try:
-            connection = connections[alias]
+            connections.close_all()
+            connection.settings_dict.clear()
+            connection.settings_dict.update(staged_settings)
+
             executor = MigrationExecutor(connection)
             targets = [("listings", target_migration)]
             executor.migrate(targets)
@@ -56,10 +44,12 @@ class BackupMigrationCompatibilityTests(unittest.TestCase):
                 "property_type": "apartment",
             }
             values.update(property_values or {})
-            legacy_property = HistoricalProperty.objects.using(alias).create(**values)
+            legacy_property = HistoricalProperty.objects.using("default").create(**values)
             return legacy_property.pk
         finally:
-            self._remove_database_alias(alias)
+            connections.close_all()
+            connection.settings_dict.clear()
+            connection.settings_dict.update(original_settings)
 
     @staticmethod
     def _create_live_database(database_path):

@@ -762,19 +762,18 @@ def extract_and_validate_backup(zip_path: Path, destination: Path) -> dict:
 def _migrate_staged_database(database_path: Path) -> None:
     """Upgrade a verified backup copy to the schema supported by this code release.
 
-    Migrations run against a temporary Django database alias pointed at the staged
-    SQLite file. The live database is never used by this operation.
+    Existing historical data migrations do not all specify a database alias. Run
+    them with the default alias temporarily pointed at the staged copy. The caller
+    must keep the site in maintenance mode for this operation.
     """
     from django.core.management import call_command
     from django.db.migrations.exceptions import InconsistentMigrationHistory
     from django.db.migrations.loader import MigrationLoader
 
-    alias = f"_backup_restore_{uuid.uuid4().hex}"
-    database_configs = connections.databases
-    staged_config = database_configs["default"].copy()
-    staged_config["NAME"] = str(database_path)
-    database_configs[alias] = staged_config
-    connection = None
+    connection = connections["default"]
+    original_settings = connection.settings_dict.copy()
+    staged_settings = original_settings.copy()
+    staged_settings["NAME"] = str(database_path)
 
     def unknown_applied_migrations(loader: MigrationLoader) -> list[tuple[str, str]]:
         known_migrations = set(loader.disk_migrations)
@@ -801,7 +800,12 @@ def _migrate_staged_database(database_path: Path) -> None:
             ) from exc
 
     try:
-        connection = connections[alias]
+        # The site is already in maintenance mode, so no request can use the
+        # default connection while it is temporarily directed to this copy.
+        connections.close_all()
+        connection.settings_dict.clear()
+        connection.settings_dict.update(staged_settings)
+
         loader = MigrationLoader(connection)
         check_history(loader, connection)
 
@@ -809,12 +813,12 @@ def _migrate_staged_database(database_path: Path) -> None:
         # and content-type synchronization), matching a normal Django deploy.
         call_command(
             "migrate",
-            database=alias,
+            database="default",
             interactive=False,
             verbosity=0,
         )
 
-        connection.close()
+        connections.close_all()
         loader = MigrationLoader(connection)
         check_history(loader, connection)
         pending = set(loader.graph.leaf_nodes()) - set(loader.applied_migrations)
@@ -832,16 +836,12 @@ def _migrate_staged_database(database_path: Path) -> None:
             "دیتابیس و فایل‌های فعلی سایت تغییر نکرده‌اند."
         ) from exc
     finally:
-        if connection is not None:
-            try:
-                connection.close()
-            except Exception:
-                pass
         try:
-            delattr(connections._connections, alias)
-        except AttributeError:
-            pass
-        database_configs.pop(alias, None)
+            connections.close_all()
+        finally:
+            connection.settings_dict.clear()
+            connection.settings_dict.update(original_settings)
+
 
 
 def _safe_root_paths():
@@ -982,10 +982,6 @@ def apply_restore(verified_directory: Path) -> None:
         shutil.copytree(source_media, stage_media, symlinks=False)
         _check_sqlite(stage_database)
 
-        # Bring old backups forward before touching the live database. If any
-        # migration fails, only this staging copy is discarded.
-        _migrate_staged_database(stage_database)
-        _check_sqlite(stage_database)
     except Exception:
         shutil.rmtree(stage, ignore_errors=True)
         shutil.rmtree(rollback, ignore_errors=True)
@@ -999,6 +995,12 @@ def apply_restore(verified_directory: Path) -> None:
         with restore_file_lock():
             start_maintenance(timeout=30)
             maintenance_started = True
+
+            # Upgrade the staged copy while all site requests are blocked. This
+            # is required because some historical RunPython migrations use the
+            # default database alias rather than schema_editor.connection.alias.
+            _migrate_staged_database(stage_database)
+            _check_sqlite(stage_database)
 
             connections.close_all()
             try:
