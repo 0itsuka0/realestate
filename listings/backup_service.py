@@ -758,6 +758,92 @@ def extract_and_validate_backup(zip_path: Path, destination: Path) -> dict:
         raise
 
 
+
+def _migrate_staged_database(database_path: Path) -> None:
+    """Upgrade a verified backup copy to the schema supported by this code release.
+
+    Migrations run against a temporary Django database alias pointed at the staged
+    SQLite file. The live database is never used by this operation.
+    """
+    from django.core.management import call_command
+    from django.db.migrations.exceptions import InconsistentMigrationHistory
+    from django.db.migrations.loader import MigrationLoader
+
+    alias = f"_backup_restore_{uuid.uuid4().hex}"
+    database_configs = connections.databases
+    staged_config = database_configs["default"].copy()
+    staged_config["NAME"] = str(database_path)
+    database_configs[alias] = staged_config
+    connection = None
+
+    def unknown_applied_migrations(loader: MigrationLoader) -> list[tuple[str, str]]:
+        known_migrations = set(loader.disk_migrations)
+        known_migrations.update(
+            replaced
+            for migration in loader.disk_migrations.values()
+            for replaced in migration.replaces
+        )
+        return sorted(set(loader.applied_migrations) - known_migrations)
+
+    def check_history(loader: MigrationLoader, db_connection) -> None:
+        unknown = unknown_applied_migrations(loader)
+        if unknown:
+            raise BackupError(
+                "این نسخه پشتیبان با نسخه‌ای جدیدتر از کد فعلی تهیه شده است؛ "
+                "برای جلوگیری از تنزل ساختار دیتابیس، بازیابی متوقف شد."
+            )
+        try:
+            loader.check_consistent_history(db_connection)
+        except InconsistentMigrationHistory as exc:
+            raise BackupError(
+                "تاریخچه مایگریشن‌های دیتابیس پشتیبان ناسازگار است؛ "
+                "بازیابی بدون تغییر اطلاعات فعلی متوقف شد."
+            ) from exc
+
+    try:
+        connection = connections[alias]
+        loader = MigrationLoader(connection)
+        check_history(loader, connection)
+
+        # The command also emits post_migrate signals (for example, permission
+        # and content-type synchronization), matching a normal Django deploy.
+        call_command(
+            "migrate",
+            database=alias,
+            interactive=False,
+            verbosity=0,
+        )
+
+        connection.close()
+        loader = MigrationLoader(connection)
+        check_history(loader, connection)
+        pending = set(loader.graph.leaf_nodes()) - set(loader.applied_migrations)
+        if pending:
+            raise BackupError(
+                "تمام مایگریشن‌های نسخه فعلی روی دیتابیس پشتیبان اجرا نشدند؛ "
+                "دیتابیس زنده جایگزین نشده است."
+            )
+        _check_sqlite(database_path)
+    except BackupError:
+        raise
+    except Exception as exc:
+        raise BackupError(
+            "ارتقای ساختار دیتابیس نسخه پشتیبان ناموفق بود؛ "
+            "دیتابیس و فایل‌های فعلی سایت تغییر نکرده‌اند."
+        ) from exc
+    finally:
+        if connection is not None:
+            try:
+                connection.close()
+            except Exception:
+                pass
+        try:
+            delattr(connections._connections, alias)
+        except AttributeError:
+            pass
+        database_configs.pop(alias, None)
+
+
 def _safe_root_paths():
     root = Path(settings.PERSISTENT_ROOT).resolve()
     raw_database_path = Path(settings.DATABASES["default"]["NAME"])
@@ -894,6 +980,11 @@ def apply_restore(verified_directory: Path) -> None:
         stage_database.parent.mkdir(mode=0o700, parents=True)
         shutil.copy2(source_database, stage_database)
         shutil.copytree(source_media, stage_media, symlinks=False)
+        _check_sqlite(stage_database)
+
+        # Bring old backups forward before touching the live database. If any
+        # migration fails, only this staging copy is discarded.
+        _migrate_staged_database(stage_database)
         _check_sqlite(stage_database)
     except Exception:
         shutil.rmtree(stage, ignore_errors=True)
