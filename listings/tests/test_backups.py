@@ -321,7 +321,8 @@ class BackupArchiveTests(SimpleTestCase):
                 "must-be-removed", encoding="utf-8"
             )
 
-            apply_restore(verified)
+            with patch("listings.backup_service._migrate_staged_database"):
+                apply_restore(verified)
 
             self.assertEqual(
                 (self.media_dir / "sample.txt").read_text(encoding="utf-8"),
@@ -381,7 +382,8 @@ class BackupArchiveTests(SimpleTestCase):
                 side_effect=fail_new_media_install,
             ):
                 with self.assertRaises(BackupError):
-                    apply_restore(verified)
+                    with patch("listings.backup_service._migrate_staged_database"):
+                        apply_restore(verified)
 
             self.assertEqual(
                 (self.media_dir / "sample.txt").read_text(encoding="utf-8"),
